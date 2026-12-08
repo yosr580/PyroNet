@@ -27,7 +27,7 @@
     1,
     1
   ],
-  "threshold": 0.88,
+  "threshold": 0.85,
   "params": {
     "objective": "binary",
     "learning_rate": 0.05,
@@ -68,14 +68,14 @@
   "dev_cap": 50.0,
   "sources": [
     "blattmann",
-    "vorwerk:Indoor_Fire_Dataset_with_Distributed_Multi-Sensor_Nodes",
-    "vorwerk:Indoor_Fire_Dataset_with_Distributed_Multi-Sensor_Nodes_Industrial_Hall"
+    "vorwerk:Indoor Fire Dataset with Distributed Multi-Sensor Nodes",
+    "vorwerk:Indoor Fire Dataset with Distributed Multi-Sensor Nodes_Industrial Hall"
   ],
   "n_episodes": 4562,
   "n_groups": 94,
-  "oof_roc_auc": 0.9718954307186016,
-  "fire_detected": "209/252",
-  "median_latency_s": 696.0,
-  "nuisance_alarmed": "56/135",
-  "false_alarms_per_hour": 0.034901625320787
+  "oof_roc_auc": 0.9710352540832629,
+  "fire_detected": "222/252",
+  "median_latency_s": 645.0,
+  "nuisance_alarmed": "65/135",
+  "false_alarms_per_hour": 0.037981180496150554
 }

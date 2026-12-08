@@ -1,0 +1,37 @@
+{
+  "features": [
+    "FFMC",
+    "ISI",
+    "FWI"
+  ],
+  "threshold": 0.48571928918523966,
+  "class_edges": [
+    0.1,
+    0.3,
+    0.6,
+    0.85
+  ],
+  "days": 1215,
+  "fire_days": 633,
+  "regions": [
+    "Donat_Data_Set"
+  ],
+  "validation": "Fold",
+  "region_validation": {
+    "auc": {
+      "boosted_trees": 0.964,
+      "fwi_threshold": 0.953,
+      "logistic": 0.963
+    },
+    "recall": {
+      "boosted_trees": 0.872,
+      "fwi_threshold": 0.896,
+      "logistic": 0.897
+    },
+    "precision": {
+      "boosted_trees": 0.921,
+      "fwi_threshold": 0.856,
+      "logistic": 0.88
+    }
+  }
+}
