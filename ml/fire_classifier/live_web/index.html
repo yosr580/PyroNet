@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyroNet Live</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23ff6a2b'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0e0f11; --panel: #17191c; --panel-2: #1f2226; --line: #2a2e33;
+    --text: #e8e6e3; --muted: #8b9096; --fire: #ff6a2b; --smoke: #a9b4c2;
+    --alarm: #ff3b3b; --ok: #3ccf8e; --thr: #f5c542;
+    --radius: 12px;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+           padding: 14px 24px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .2px; }
+  .brand span { color: var(--muted); font-size: 13px; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 4px rgba(60, 207, 142, .15); }
+  .dot.err { background: var(--alarm); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  .stage { position: relative; background: #000; border-radius: var(--radius); overflow: hidden;
+           border: 2px solid var(--line); transition: border-color .15s, box-shadow .15s; aspect-ratio: 4 / 3; }
+  .stage.alarm { border-color: var(--alarm); box-shadow: 0 0 0 4px rgba(255, 59, 59, .25), 0 0 40px rgba(255, 59, 59, .25); }
+  video, canvas#espView { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .banner { position: absolute; left: 16px; top: 16px; padding: 8px 14px; border-radius: 8px;
+            font-weight: 700; letter-spacing: .5px; font-size: 15px; background: rgba(14, 15, 17, .75);
+            backdrop-filter: blur(6px); }
+  .banner.alarm { background: var(--alarm); color: #fff; }
+  .modelview { position: absolute; right: 14px; bottom: 14px; text-align: right; }
+  .modelview canvas { width: 120px; height: 120px; image-rendering: pixelated; border-radius: 8px;
+                      border: 1px solid rgba(255, 255, 255, .25); display: block; }
+  .modelview small { display: block; color: #cfd3d8; font-size: 11px; margin-top: 4px; text-shadow: 0 1px 2px #000; }
+  @media (max-width: 600px) {
+    header { padding: 12px 16px; }
+    .brand span { display: none; }
+    main { padding: 16px; }
+    .modelview canvas { width: 64px; height: 64px; }
+    .modelview small { display: none; }
+    .banner { left: 10px; top: 10px; font-size: 13px; padding: 6px 10px; }
+  }
+  .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
+                 text-align: center; padding: 24px; }
+
+  aside { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  .score { margin-bottom: 18px; }
+  .score:last-child { margin-bottom: 0; }
+  .score-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .score-name { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; }
+  .score-val { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 700; }
+  .score-val.hot { color: var(--alarm); }
+  .bar { position: relative; height: 12px; background: var(--panel-2); border-radius: 6px; overflow: hidden; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; transition: width .12s linear; }
+  .bar .thr { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--thr); }
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .slider-row input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px;
+                                  background: var(--panel-2); border-radius: 2px; margin: 0; cursor: pointer; }
+  .slider-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px;
+                                  border-radius: 50%; background: var(--thr); border: 2px solid var(--panel); }
+  .slider-row input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%;
+                                  background: var(--thr); border: 2px solid var(--panel); }
+  .slider-row output { width: 36px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+
+  canvas#history { width: 100%; height: 90px; display: block; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button, select { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2);
+                   border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; cursor: pointer; }
+  button:hover, select:hover { border-color: #3b4047; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--thr); outline-offset: 2px; }
+  select { grid-column: 1 / -1; }
+  .toast { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 16px; word-break: break-all; }
+
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 12px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .note { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin: 0; }
+
+  .labels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .labels button { font-weight: 600; }
+  .labels kbd { font: 11px ui-monospace, monospace; color: var(--muted); margin-left: 4px; }
+  #lab-clear { border-color: rgba(60, 207, 142, .5); }
+  #lab-smoke { border-color: rgba(169, 180, 194, .6); }
+  #lab-fire { border-color: rgba(255, 106, 43, .6); }
+  .field { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .field input { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2);
+                 border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .counts { font-size: 12px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>PyroNet Live</h1><span>fire &amp; smoke classifier · int8 TFLite</span></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">starting…</span></div>
+</header>
+
+<main>
+  <section>
+    <div class="stage" id="stage">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="espView" hidden></canvas>
+      <div class="placeholder" id="placeholder">Allow camera access to start.</div>
+      <div class="banner" id="banner" hidden>CLEAR</div>
+      <div class="modelview"><canvas id="modelIn" width="96" height="96"></canvas><small>model input 96×96</small></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Scores</h2>
+      <div class="score" data-k="fire">
+        <div class="score-head">
+          <span class="score-name"><span class="swatch" style="background:var(--fire)"></span>Fire</span>
+          <span class="score-val" id="val-fire">–</span>
+        </div>
+        <div class="bar"><div class="fill" id="fill-fire" style="background:var(--fire)"></div><div class="thr" id="thr-fire"></div></div>
+        <div class="slider-row"><label for="s-fire">threshold</label><input type="range" id="s-fire" min="0.01" max="0.99" step="0.01"><output id="o-fire"></output></div>
+      </div>
+      <div class="score" data-k="smoke">
+        <div class="score-head">
+          <span class="score-name"><span class="swatch" style="background:var(--smoke)"></span>Smoke</span>
+          <span class="score-val" id="val-smoke">–</span>
+        </div>
+        <div class="bar"><div class="fill" id="fill-smoke" style="background:var(--smoke)"></div><div class="thr" id="thr-smoke"></div></div>
+        <div class="slider-row"><label for="s-smoke">threshold</label><input type="range" id="s-smoke" min="0.01" max="0.99" step="0.01"><output id="o-smoke"></output></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Last 30 seconds</h2>
+      <canvas id="history"></canvas>
+      <div class="legend"><span style="color:var(--fire)">■ fire</span><span style="color:var(--smoke)">■ smoke</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Label this frame</h2>
+      <div class="field"><label for="camId">camera ID</label><input id="camId" placeholder="e.g. site1-north" maxlength="40" autocomplete="off"></div>
+      <div class="labels">
+        <button id="lab-clear" title="No fire and no smoke in the frame (use it for false alarms)">Clear<kbd>1</kbd></button>
+        <button id="lab-smoke" title="Smoke visible, no flames">Smoke<kbd>2</kbd></button>
+        <button id="lab-fire" title="Flames visible">Fire<kbd>3</kbd></button>
+      </div>
+      <div class="counts" id="counts">saved this session: 0</div>
+    </div>
+
+    <div class="card">
+      <h2>Controls</h2>
+      <div class="controls">
+        <button id="pause">Pause</button>
+        <button id="snap">Snapshot</button>
+        <button id="resetThr">Reset thresholds</button>
+        <button id="recall">Recall-90 thresholds</button>
+        <select id="camera" aria-label="Camera"></select>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <div class="card">
+      <h2>Model</h2>
+      <dl>
+        <dt>run</dt><dd id="i-run">–</dd>
+        <dt>frames</dt><dd id="i-src">–</dd>
+        <dt>data</dt><dd id="i-data">–</dd>
+        <dt>test AUC int8</dt><dd id="i-auc">–</dd>
+        <dt>model size</dt><dd id="i-size">–</dd>
+        <dt>latency</dt><dd id="i-ms">–</dd>
+        <dt>rate</dt><dd id="i-fps">–</dd>
+      </dl>
+    </div>
+
+    <p class="note" id="note">The laptop webcam is not the ESP32-CAM, and indoor scenes are far from the outdoor training data.
+      False alarms indoors are expected: this checks the pipeline, not accuracy. Labelled webcam frames are saved
+      but not used for training; start with <code>--esp32 http://&lt;camera-ip&gt;</code> to label real sensor frames.</p>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEYS = ["fire", "smoke"];
+  const HISTORY_S = 30;
+  let info = null, thr = {}, paused = false, last = { fire: 0, smoke: 0 }, history = [], stream = null;
+  let esp32 = false, lastBlob = null, saved = { clear: 0, smoke: 0, fire: 0 };
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: not needed */ } } };
+  const grab = document.createElement("canvas");
+  grab.width = 640; grab.height = 480;
+
+  const setStatus = (text, cls) => { $("statusText").textContent = text; $("dot").className = "dot " + (cls || ""); };
+  const toast = t => { $("toast").textContent = t; };
+
+  function setThr(k, v) {
+    thr[k] = Math.min(0.99, Math.max(0.01, +v));
+    $("s-" + k).value = thr[k];
+    $("o-" + k).value = thr[k].toFixed(2);
+    $("thr-" + k).style.left = (thr[k] * 100) + "%";
+  }
+
+  async function loadInfo() {
+    info = await (await fetch("/info")).json();
+    KEYS.forEach(k => setThr(k, info.thresholds[k]));
+    $("i-run").textContent = info.run;
+    esp32 = info.source === "esp32";
+    $("i-src").textContent = esp32 ? "ESP32-CAM " + info.esp32 : "browser webcam";
+    if (esp32) $("note").textContent = "Frames come from the ESP32-CAM. Label what is really in the frame; "
+      + "labelled frames go to data/raw/live_captures/<camera>/<date>/.";
+    $("i-data").textContent = info.data || "–";
+    $("i-auc").textContent = `fire ${info.test_auc_int8.fire.toFixed(3)} · smoke ${info.test_auc_int8.smoke.toFixed(3)}`;
+    $("i-size").textContent = (info.tflite_bytes / 1024).toFixed(0) + " KiB";
+  }
+
+  async function startCamera(deviceId) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: deviceId ? { deviceId: { exact: deviceId } } : { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    $("video").srcObject = stream;
+    $("placeholder").hidden = true;
+    $("banner").hidden = false;
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const current = stream.getVideoTracks()[0].getSettings().deviceId;
+    $("camera").innerHTML = cams.map((c, i) =>
+      `<option value="${c.deviceId}" ${c.deviceId === current ? "selected" : ""}>${c.label || "Camera " + (i + 1)}</option>`).join("");
+  }
+
+  function startEsp32() {
+    // The ESP32-CAM is read by the server; the page only shows what /esp32frame returns.
+    $("video").hidden = true;
+    $("espView").hidden = false;
+    $("camera").hidden = true;
+    $("placeholder").hidden = true;
+    $("banner").hidden = false;
+  }
+
+  async function espFrame() {
+    const r = await fetch("/esp32frame", { cache: "no-store" });
+    if (!r.ok) throw new Error((await r.json()).error || "ESP32-CAM frame failed");
+    const blob = await r.blob();
+    const bmp = await createImageBitmap(blob);
+    const c = $("espView");
+    if (c.width !== bmp.width) { c.width = bmp.width; c.height = bmp.height; }
+    c.getContext("2d").drawImage(bmp, 0, 0);
+    $("modelIn").getContext("2d").drawImage(bmp, 0, 0, 96, 96);
+    bmp.close();
+    return blob;  // the camera's own JPEG, not re-encoded
+  }
+
+  function frameJpeg() {
+    if (esp32) return espFrame();
+    const v = $("video");
+    if (!v.videoWidth) return null;
+    grab.width = v.videoWidth; grab.height = v.videoHeight;
+    grab.getContext("2d").drawImage(v, 0, 0);
+    // What the model sees: the whole frame squashed to a square (as in training), shown at 96x96.
+    $("modelIn").getContext("2d").drawImage(v, 0, 0, 96, 96);
+    return new Promise(res => grab.toBlob(res, "image/jpeg", 0.92));
+  }
+
+  function render(p) {
+    const hot = [];
+    KEYS.forEach(k => {
+      const v = p[k];
+      $("val-" + k).textContent = v.toFixed(2);
+      $("fill-" + k).style.width = (v * 100) + "%";
+      const on = v >= thr[k];
+      $("val-" + k).classList.toggle("hot", on);
+      if (on) hot.push(k);
+    });
+    const alarm = hot.length > 0;
+    $("stage").classList.toggle("alarm", alarm);
+    $("banner").classList.toggle("alarm", alarm);
+    $("banner").textContent = alarm ? "ALARM · " + hot.join(" + ").toUpperCase() : "CLEAR";
+  }
+
+  function drawHistory() {
+    const c = $("history"), dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = "#2a2e33"; g.lineWidth = 1;
+    [0.25, 0.5, 0.75].forEach(y => { g.beginPath(); g.moveTo(0, h * (1 - y)); g.lineTo(w, h * (1 - y)); g.stroke(); });
+    const now = performance.now();
+    const css = getComputedStyle(document.documentElement);
+    KEYS.forEach(k => {
+      g.setLineDash([4, 4]); g.strokeStyle = css.getPropertyValue("--thr"); g.globalAlpha = 0.5;
+      g.beginPath(); g.moveTo(0, h * (1 - thr[k])); g.lineTo(w, h * (1 - thr[k])); g.stroke();
+      g.setLineDash([]); g.globalAlpha = 1;
+      g.strokeStyle = css.getPropertyValue("--" + k); g.lineWidth = 2; g.beginPath();
+      history.forEach((pt, i) => {
+        const x = w - (now - pt.t) / (HISTORY_S * 1000) * w, y = h * (1 - pt[k]);
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      });
+      g.stroke();
+    });
+  }
+
+  let frames = 0, fpsT = performance.now();
+  async function loop() {
+    if (!paused) {
+      try {
+        const blob = await frameJpeg();
+        if (blob) {
+          const r = await fetch("/predict", { method: "POST", body: blob, headers: { "Content-Type": "image/jpeg" } });
+          const p = await r.json();
+          if (p.error) throw new Error(p.error);
+          last = p;
+          lastBlob = blob;  // labels are attached to the exact frame these scores belong to
+          render(p);
+          const t = performance.now();
+          history.push({ t, fire: p.fire, smoke: p.smoke });
+          while (history.length && t - history[0].t > HISTORY_S * 1000) history.shift();
+          $("i-ms").textContent = p.ms.toFixed(0) + " ms per frame (server)";
+          frames++;
+          if (t - fpsT > 1000) { $("i-fps").textContent = (frames * 1000 / (t - fpsT)).toFixed(1) + " fps"; frames = 0; fpsT = t; }
+          setStatus("live", "live");
+        }
+      } catch (e) {
+        setStatus("server error: " + e.message, "err");
+        // No frame means no verdict: never show CLEAR, and never label a stale frame.
+        lastBlob = null;
+        $("stage").classList.remove("alarm");
+        $("banner").classList.remove("alarm");
+        $("banner").textContent = "NO SIGNAL";
+        await new Promise(r => setTimeout(r, 1000));
+      }
+    }
+    drawHistory();
+    requestAnimationFrame(loop);
+  }
+
+  KEYS.forEach(k => $("s-" + k).addEventListener("input", e => { setThr(k, e.target.value); render(last); }));
+  $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; setStatus(paused ? "paused" : "live", paused ? "" : "live"); };
+  $("resetThr").onclick = () => { KEYS.forEach(k => setThr(k, info.thresholds[k])); render(last); toast("Thresholds: best F1 on validation (int8)."); };
+  $("recall").onclick = () => { KEYS.forEach(k => setThr(k, info.recall90[k])); render(last); toast("Thresholds: highest reaching recall ≥ 0.90 on validation."); };
+  $("camera").onchange = e => startCamera(e.target.value).catch(err => toast("Camera: " + err.message));
+  $("snap").onclick = async () => {
+    const blob = await frameJpeg();
+    if (!blob) return;
+    const r = await (await fetch(`/snapshot?fire=${last.fire}&smoke=${last.smoke}`, { method: "POST", body: blob })).json();
+    toast(r.saved ? "Saved " + r.saved : "Snapshot failed: " + r.error);
+  };
+  $("camId").value = store.get("pyronet.camera") || "";
+  $("camId").addEventListener("change", e => store.set("pyronet.camera", e.target.value.trim()));
+
+  async function label(kind) {
+    const cam = $("camId").value.trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(cam)) {
+      toast("Set a camera ID first (letters, digits, - or _).");
+      $("camId").focus();
+      return;
+    }
+    if (!lastBlob) { toast("No frame scored yet."); return; }
+    const q = new URLSearchParams({ label: kind, camera: cam, fire: last.fire, smoke: last.smoke });
+    try {
+      const r = await (await fetch("/label?" + q, { method: "POST", body: lastBlob })).json();
+      if (r.error) throw new Error(r.error);
+      saved[kind]++;
+      $("counts").textContent = `saved this session: clear ${saved.clear} · smoke ${saved.smoke} · fire ${saved.fire}`;
+      toast(`${kind} → ${r.saved}`);
+    } catch (e) {
+      toast("Label failed: " + e.message);
+    }
+  }
+  ["clear", "smoke", "fire"].forEach(k => $("lab-" + k).onclick = () => label(k));
+
+  document.addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    const act = { p: () => $("pause").click(), s: () => $("snap").click(),
+                  1: () => label("clear"), 2: () => label("smoke"), 3: () => label("fire") }[e.key];
+    if (!act || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Without this, a key that moves focus to the camera field would also be typed into it.
+    e.preventDefault();
+    act();
+  });
+
+  loadInfo()
+    .then(() => esp32 ? startEsp32() : startCamera())
+    .then(() => { setStatus("live", "live"); loop(); })
+    .catch(e => { setStatus(e.message, "err"); $("placeholder").textContent = "Camera or server unavailable: " + e.message; });
+})();
+</script>
+</body>
+</html>

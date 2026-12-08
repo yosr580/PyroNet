@@ -1,0 +1,3 @@
+# Fire classifier on the PC (ESP32-CAM frames). TensorFlow gives the exact preprocessing of training.
+-r requirements.txt
+tensorflow>=2.15

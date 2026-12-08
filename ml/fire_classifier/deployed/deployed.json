@@ -1,0 +1,76 @@
+{
+ "run": "20261207-025604-v4-smokeneg-s2",
+ "run_path": "ml/fire_classifier/runs/20261207-025604-v4-smokeneg-s2",
+ "exported": "2026-12-07 08:19:13",
+ "reason": "Fire-only model for the TSYP paper-burn demo (smoke output must be ignored). Chosen on validation only (compare_int8.py, unfiltered pyronet_v4 val, int8): arm fire-only+smoke-negatives beat fire-only on mean source-balanced fire AUC over 3 seeds (0.9732 +/- 0.0038 vs 0.9691 +/- 0.0014); best seed in that arm s2 (0.9757); previous deployed model 0.9294.",
+ "sha256": "1333bb99584d47b87051cc6b5c3b2b1fd3b1d8eb604873ba9b1a502f25cfae4f",
+ "tflite_bytes": 630760,
+ "ops": {
+  "CONV_2D": 35,
+  "DEPTHWISE_CONV_2D": 17,
+  "ADD": 10,
+  "MEAN": 1,
+  "FULLY_CONNECTED": 1,
+  "LOGISTIC": 1
+ },
+ "input": {
+  "shape": [
+   1,
+   96,
+   96,
+   3
+  ],
+  "dtype": "int8",
+  "scale": 0.0078431386500597,
+  "zero_point": -1,
+  "preprocessing": "RGB, whole frame resized to 128x128 (antialiased), then 96x96; x/127.5 - 1; q = round(x/scale) + zero_point, clipped to [-128, 127]"
+ },
+ "output": {
+  "shape": [
+   1,
+   2
+  ],
+  "dtype": "int8",
+  "order": [
+   "fire",
+   "smoke"
+  ],
+  "scale": 0.00390625,
+  "zero_point": -128,
+  "dequantise": "p = (q - zero_point) * scale (probability after sigmoid)"
+ },
+ "thresholds_int8_from_val": {
+  "fire": {
+   "best_f1": 0.22,
+   "recall90": 0.41000000000000003
+  },
+  "smoke": {
+   "best_f1": 0.01,
+   "recall90": 0.01
+  }
+ },
+ "val_float_auc": {
+  "fire": 0.9799,
+  "smoke": NaN
+ },
+ "test_int8_auc": {
+  "fire": 0.9763,
+  "smoke": 0.5643
+ },
+ "train_args": {
+  "smoke": false,
+  "batch": 64,
+  "head_epochs": 3,
+  "epochs": 30,
+  "lr": 0.0001,
+  "train_bn": false,
+  "sources": "",
+  "tag": "v4-smokeneg-s2",
+  "fire_only": true,
+  "smoke_negatives": true,
+  "seed": 2,
+  "camera_aug": true,
+  "balance_sources": true
+ },
+ "data": "data/processed/pyronet_v4"
+}
