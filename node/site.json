@@ -1,0 +1,61 @@
+{
+  "_about": "Fixed data for one installation (Djebel Bargou, Siliana). On the ESP32 this file sits in flash next to the web files. Positions are pixels of map/bargou.jpg. Home and phone counts and the fire values are demo values.",
+  "map": { "w": 1800, "h": 1231, "m_per_px": 9.496, "proj": { "ox": 2208010, "oy": 1645458, "scale": 0.8133755083596927, "zoom": 14 } },
+  "base": { "x": 498, "y": 226, "name": { "fr": "Caserne de Bargou", "ar": "ثكنة برقو", "en": "Bargou station" } },
+  "central": { "id": "C0", "x": 520, "y": 245 },
+  "zones": [
+    { "id": "Z1", "name": { "fr": "Ras Bargou", "ar": "رأس برقو", "en": "Ras Bargou" }, "poly": [[880, 260], [1080, 120], [1400, 230], [1420, 470], [1150, 560], [930, 520]] },
+    { "id": "Z2", "name": { "fr": "Kef Bargou", "ar": "كاف برقو", "en": "Kef Bargou" }, "poly": [[560, 650], [700, 450], [880, 260], [930, 520], [1000, 700], [760, 780]] },
+    { "id": "Z3", "name": { "fr": "Aïn Boussaadia", "ar": "عين بوسعدية", "en": "Ain Boussaadia" }, "poly": [[930, 520], [1150, 560], [1420, 470], [1500, 700], [1300, 820], [1000, 700]] },
+    { "id": "Z4", "name": { "fr": "Ksar Lemsa", "ar": "قصر لمسة", "en": "Ksar Lemsa" }, "poly": [[1420, 470], [1650, 520], [1640, 800], [1500, 960], [1300, 820], [1500, 700]] },
+    { "id": "Z5", "name": { "fr": "Jebel er Rous", "ar": "جبل الروس", "en": "Jebel er Rous" }, "poly": [[1000, 700], [1300, 820], [1500, 960], [1250, 1080], [1000, 1231], [820, 1150], [760, 780]] },
+    { "id": "Z6", "name": { "fr": "Aïn Zekkar", "ar": "عين زكار", "en": "Ain Zekkar" }, "poly": [[400, 830], [560, 650], [760, 780], [820, 1150], [700, 1231], [400, 1150], [330, 1000]] }
+  ],
+  "hamlets": [
+    { "id": "H1", "name": { "fr": "Aïn Boussaadia", "ar": "عين بوسعدية", "en": "Ain Boussaadia" }, "x": 1172, "y": 715, "homes": 25, "phones": 61 },
+    { "id": "H2", "name": { "fr": "Ksar Lemsa", "ar": "قصر لمسة", "en": "Ksar Lemsa" }, "x": 1672, "y": 913, "homes": 12, "phones": 28 },
+    { "id": "H3", "name": { "fr": "Bargou", "ar": "برقو", "en": "Bargou" }, "x": 490, "y": 218, "homes": 40, "phones": 97, "town": true },
+    { "id": "H4", "name": { "fr": "Dhamen El Karoub", "ar": "ضامن الخروب", "en": "Dhamen El Karoub" }, "x": 1528, "y": 406, "homes": 18, "phones": 35 },
+    { "id": "H5", "name": { "fr": "Aïn Zekkar", "ar": "عين زكار", "en": "Ain Zekkar" }, "x": 219, "y": 1002, "homes": 30, "phones": 64 }
+  ],
+  "peaks": [
+    { "name": { "fr": "Djebel Bargou", "ar": "جبل برقو", "en": "Djebel Bargou" }, "x": 886, "y": 591, "ele": 1268 },
+    { "name": { "fr": "Djebel er Rous", "ar": "جبل الروس", "en": "Djebel er Rous" }, "x": 871, "y": 1081, "ele": 811 }
+  ],
+  "roads": [
+    { "id": "R1", "name": { "fr": "route RL719", "ar": "الطريق RL719", "en": "RL719 road" } },
+    { "id": "R2", "name": { "fr": "route de Ksar Lemsa", "ar": "طريق قصر لمسة", "en": "Ksar Lemsa road" } },
+    { "id": "R3", "name": { "fr": "piste forestière", "ar": "المسلك الغابي", "en": "forest track" } },
+    { "id": "R4", "name": { "fr": "piste de Dhamen El Karoub", "ar": "مسلك ضامن الخروب", "en": "Dhamen El Karoub track" } }
+  ],
+  "nodes": [
+    { "id": "N01", "zone": "Z1", "x": 980, "y": 330 }, { "id": "N02", "zone": "Z1", "x": 1280, "y": 290 },
+    { "id": "N03", "zone": "Z2", "x": 790, "y": 515 }, { "id": "N04", "zone": "Z2", "x": 640, "y": 700 },
+    { "id": "N05", "zone": "Z5", "x": 900, "y": 1060 }, { "id": "N06", "zone": "Z3", "x": 1300, "y": 640 },
+    { "id": "N07", "zone": "Z3", "x": 1065, "y": 615 }, { "id": "N08", "zone": "Z6", "x": 520, "y": 900 },
+    { "id": "N09", "zone": "Z5", "x": 1120, "y": 940 }, { "id": "N10", "zone": "Z6", "x": 640, "y": 1080 },
+    { "id": "N11", "zone": "Z4", "x": 1545, "y": 760 }, { "id": "N12", "zone": "Z4", "x": 1580, "y": 560 }
+  ],
+  "parcels": [
+    { "id": "P1", "owner": "o1", "use": "olive", "poly": [[1528, 612], [1574, 598], [1598, 622], [1592, 660], [1552, 672], [1522, 648]],
+      "name": { "fr": "Oliveraie de Ksar Lemsa", "ar": "زيتونة قصر لمسة", "en": "Ksar Lemsa olive grove" } },
+    { "id": "P2", "owner": "o1", "use": "crop", "poly": [[494, 872], [540, 866], [556, 900], [536, 930], [500, 926]],
+      "name": { "fr": "Champ d'Aïn Zekkar", "ar": "حقل عين زكار", "en": "Ain Zekkar field" } },
+    { "id": "P3", "owner": null, "use": "olive", "poly": [[1188, 688], [1236, 684], [1246, 726], [1200, 740]],
+      "name": { "fr": "Oliveraie Ben Salah", "ar": "زيتونة بن صالح", "en": "Ben Salah olive grove" } },
+    { "id": "P4", "owner": null, "use": "forest", "poly": [[1478, 418], [1528, 428], [1524, 470], [1476, 462]],
+      "name": { "fr": "Bois de Dhamen El Karoub", "ar": "غابة ضامن الخروب", "en": "Dhamen El Karoub wood" } }
+  ],
+  "fires": {
+    "_about": "Stand-in for the ML engine: what a confirmed fire at these sensors looks like (worked example A, C, B).",
+    "A": { "x": 1040, "y": 632, "zone": "Z3", "node": "N07", "fuel": "grass", "homes": 25, "people": 90, "arrival": 19, "hamlet": "H1",
+      "heading": 115, "rate": 3.8, "intensity": 2, "dist_km": 1.3, "means": { "tankers": 2, "crews": 1 }, "route": ["R1", "R4"],
+      "evac": { "dir": 20, "road": "R4", "to": "H4" }, "reasons": [["rs_homes", { "n": 25 }], ["rs_fast"], ["rs_wind", { "h": "H1" }]] },
+    "C": { "x": 1525, "y": 775, "zone": "Z4", "node": "N11", "fuel": "scrub", "homes": 12, "people": 40, "arrival": 34, "hamlet": "H2",
+      "heading": 140, "rate": 2.8, "intensity": 2, "dist_km": 1.9, "means": { "tankers": 1, "crews": 1 }, "route": ["R1", "R2"],
+      "evac": { "dir": 215, "road": "R2", "to": null }, "reasons": [["rs_homes", { "n": 12 }], ["rs_scrub"], ["rs_wind", { "h": "H2" }]] },
+    "B": { "x": 770, "y": 540, "zone": "Z2", "node": "N03", "fuel": "pine", "homes": 0, "people": 0, "arrival": null, "hamlet": null,
+      "heading": 120, "rate": 1.7, "intensity": 3, "dist_km": null, "means": { "tankers": 1, "crews": 2, "aerial": true }, "route": ["R3"],
+      "evac": null, "reasons": [["rs_nohomes"], ["rs_pine"]] }
+  }
+}

@@ -1,0 +1,8 @@
+# private: the certificate authority key (whoever has it can make certificates the phones trust)
+certs/
+# the node's flash: password hashes, phone numbers, sessions, state, audit
+node/data/
+# local logs and caches
+*.log
+__pycache__/
+*.pyc
