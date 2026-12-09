@@ -1281,14 +1281,15 @@
         }).join('') + '<li>' + esc(t('intensity')) + esc(t('colon')) + esc(t('int' + f.intensity)) + '</li></ul></details>' +
         (f.overridden ? '<p class="note">' + esc(t('changed_by', { u: userName(f.overridden) })) + '</p>' : '') +
         '<div class="actions"><button class="btn btn-primary" data-route="' + f.id + '">' + ic('route') + esc(t('route')) + '</button>' +
-        '<button class="btn" data-zoom="fire:' + f.id + '">' + ic('pin') + esc(t('see_map')) + '</button>' +
-        (i > 0 && canAct() ? '<button class="btn" data-rank="' + f.id + ':up">' + ic('up') + esc(t('move_up')) + '</button>' : '') +
-        (i < fires.length - 1 && canAct() ? '<button class="btn" data-rank="' + f.id + ':down">' + ic('down') + esc(t('move_down')) + '</button>' : '') +
-        '</div>' +
-        (canAct() ? '<div class="actions fe-actions">' +
-          (held ? '<button class="btn" data-fire-st="' + f.id + ':active">' + ic('flame') + esc(t('fx_reopen')) + '</button>'
-                : '<button class="btn" data-fire-st="' + f.id + ':contained">' + ic('check') + esc(t('fx_contain')) + '</button>') +
-          '<button class="btn' + (outArmed ? ' btn-danger' : '') + '" data-fire-st="' + f.id + ':out">' + ic('x') + esc(t(outArmed ? 'fx_out_sure' : 'fx_out')) + '</button></div>' : '') +
+        '<button class="btn" data-zoom="fire:' + f.id + '">' + ic('pin') + esc(t('see_map')) + '</button></div>' +
+        // second row, quieter: the order on the left, what the ground says on the right
+        (canAct() ? '<div class="fe-actions"><span class="fe-rank">' +
+          (i > 0 ? '<button class="btn btn-small btn-ghost" data-rank="' + f.id + ':up">' + ic('up') + esc(t('move_up')) + '</button>' : '') +
+          (i < fires.length - 1 ? '<button class="btn btn-small btn-ghost" data-rank="' + f.id + ':down">' + ic('down') + esc(t('move_down')) + '</button>' : '') +
+          '</span><span class="fe-state">' +
+          (held ? '<button class="btn btn-small" data-fire-st="' + f.id + ':active">' + ic('flame') + esc(t('fx_reopen')) + '</button>'
+                : '<button class="btn btn-small" data-fire-st="' + f.id + ':contained">' + ic('check') + esc(t('fx_contain')) + '</button>') +
+          '<button class="btn btn-small' + (outArmed ? ' btn-danger' : '') + '" data-fire-st="' + f.id + ':out">' + ic('x') + esc(t(outArmed ? 'fx_out_sure' : 'fx_out')) + '</button></span></div>' : '') +
         '</article>';
     });
     h += firesOut();

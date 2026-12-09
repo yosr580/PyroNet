@@ -1,7 +1,7 @@
 /* Service worker: shows alert notifications (needed on Android) and keeps the app usable
    if the page is reloaded while the link to the central node is down.
    Network first, cache as fallback, so a new version on the node is always picked up. */
-var CACHE = 'watchtower-v8';
+var CACHE = 'watchtower-v9';
 var SHELL = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'route.js', 'alarm.js', 'icon.svg',
   'map/bargou.js', 'map/graph.js', 'map/bargou.jpg', 'map/bargou-plan.jpg', 'map/bargou-relief.jpg'];
 
