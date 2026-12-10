@@ -1,13 +1,13 @@
 """Send radio packets or scenario steps to a running node (python node/node.py --sim).
 
-  python node/sim.py n07          smoke at N07, high confidence (drone, escalation countdown)
-  python node/sim.py weak         weak smoke at N12, no automatic escalation
-  python node/sim.py burn         smoke at N08, where an accepted burn is under way
+  python node/sim.py n07          smoke at N03, high confidence (drone, escalation countdown)
+  python node/sim.py weak         weak smoke at N07, no automatic escalation
+  python node/sim.py burn         smoke at N04, where an accepted burn is under way
   python node/sim.py three        three confirmed fires at once (A, C, B)
   python node/sim.py sat          satellite detections (NASA FIRMS format)
-  python node/sim.py silent       sensor N09 stops calling in
+  python node/sim.py silent       sensor N05 stops calling in
   python node/sim.py reset        back to the start: demo accounts and passwords, no alerts
-  python node/sim.py '{"t":"event","node":"N04","score":70,"plume":60,"pm":true}'   any packet, as a sensor sends it
+  python node/sim.py '{"t":"event","node":"N02","score":70,"plume":60,"pm":true}'   any packet, as a sensor sends it
 """
 import json, socket, sys
 

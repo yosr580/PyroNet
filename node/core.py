@@ -16,6 +16,11 @@ UPDATE_EVERY_S = 20        # confirmed-fire update period
 SILENT_AFTER_S = 15 * 60   # a sensor is silent after 15 min without contact
 MAX_CONTACTS, BURN_MAX_H, BURN_AHEAD_D, REPORT_EVERY_S = 5, 8, 14, 300
 SAT_MAX_AGE = 24 * 3600_000
+CLIP_BEFORE, CLIP_MIN, CLIP_MAX = 60_000, 300_000, 2 * 3600_000   # camera clip: 1 min before an alert, at least 5 min, at most 2 h
+TM_STEP, TM_KEEP = 30_000, 240     # readings: one sample every 30 s, two hours kept
+RAMP = 15_000                      # simulation: smoke reaches a box within about 15 s
+METRICS = ('pm', 'co', 't', 'rh', 'ir', 'th', 'bat', 'rssi')
+READ_KEYS = {'pm': 'pm', 'pm25': 'pm', 'co': 'co', 'temp': 't', 't': 't', 'rh': 'rh', 'ir': 'ir', 'therm': 'th', 'th': 'th'}
 SAT_SCORE = {'high': 75, 'nominal': 55, 'low': 30}
 TEST_STEPS = ['radio', 'sensor', 'central', 'sms', 'screen']
 CAN_ACT = {'civil', 'ranger', 'municipal'}
@@ -156,6 +161,8 @@ class Node:
         self.OWNER_NEAR = 3000 / self.MPX
         self.OWNER_SEE = 6000 / self.MPX
         self.fire_defs = {k: v for k, v in self.site['fires'].items() if not k.startswith('_')}
+        self.cam_defs = self.site.get('cameras') or []
+        self.recorders = {}           # camera id -> camera.Recorder, set by node.py when a real camera is configured
         self.busy, self.fail_once = None, {}
         self.online = set()           # accounts with a screen connected now (set by node.py)
         self.dirty = True
@@ -164,6 +171,8 @@ class Node:
         self.firms_mtime = None
         if fresh or not self.restore():
             self.S, self.seq = self.initial(), 1
+            self.S['telemetry'] = self.telemetry_init(self.S['nodes'], now())
+        self.cameras_from_site()
         self.refresh_accounts()
 
     # ---------- state ----------
@@ -171,6 +180,77 @@ class Node:
         c = ord(d['id'][2])
         return dict(d, level=1, battery=70 + (c * 7) % 28, rssi=-78 - (c * 5) % 30, lost=c % 4, fw='1.3.2', model='smoke-v4',
                     last=now() - 4000 - (c * 3137) % 40000)
+
+    def cameras_from_site(self):
+        """Cameras come from site.json at every start (the stream address stays on the node); their clips are kept."""
+        old = {c['id']: c for c in self.S.get('cameras') or []}
+        cams = []
+        for d in self.cam_defs:
+            c = pick(d, ['id', 'name', 'x', 'y', 'dir', 'fov', 'range_m', 'every_s', 'keep_h', 'clip_days'])
+            c.update(zone=self.zone_near(d), sim=bool(self.sim or not d.get('url')), online=bool(self.sim or not d.get('url')),
+                     last=None, rec=[], clips=(old.get(d['id']) or {}).get('clips') or [])
+            cams.append(c)
+        self.S['cameras'] = cams
+
+    def in_view(self, cam, p):
+        """Is this point inside the camera's field of view and range?"""
+        d = (bearing(cam, p) - cam['dir'] + 540) % 360 - 180
+        return abs(d) <= cam['fov'] / 2 and dist(cam, p) * self.MPX <= cam.get('range_m', 9000)
+
+    def cam_clips(self, t):
+        """One clip per alert (or per fire without an alert): from a minute before it until it is over,
+        at least 5 minutes and at most 2 hours. The recorder stores frames for every clip that is open."""
+        S, ch = self.S, False
+        fires_by_alert = {f.get('alert'): f for f in S['fires'] if f.get('alert')}
+        src = []
+        for a in S['alerts']:
+            f = fires_by_alert.get(a['id'])
+            p = a if a.get('x') is not None else by_id(S['nodes'], a.get('node'))
+            if not p:
+                continue
+            active = a['status'] in ('pending', 'planned_burn') or (f is not None and f['status'] == 'active')
+            kind = 'fire' if f else 'burn' if a['status'] == 'planned_burn' else 'smoke'
+            src.append(('V' + a['id'], a, p, active, kind, a.get('node')))
+        for f in S['fires']:
+            if not f.get('alert'):
+                src.append(('V' + f['id'], f, f, f['status'] == 'active', 'fire', f.get('node')))
+        for cam in S.get('cameras') or []:
+            have = {c['id']: c for c in cam['clips']}
+            for cid, o, p, active, kind, node in src:
+                c = have.get(cid)
+                if not c:
+                    if not active or o['ts'] < t - 10 * 60_000:      # nothing to record for what ended long ago
+                        continue
+                    c = {'id': cid, 'src': o['id'], 'kind': kind, 'node': node, 'zone': o.get('zone'), 'x': p['x'], 'y': p['y'],
+                         't0': o['ts'], 'from': o['ts'] - CLIP_BEFORE, 'to': None, 'view': self.in_view(cam, p)}
+                    cam['clips'].insert(0, c)
+                    ch = True
+                if c['kind'] != kind and c['to'] is None:
+                    c['kind'] = kind
+                    ch = True
+                if c['to'] is None and (not active or t - c['t0'] >= CLIP_MAX):
+                    c['to'] = min(max(t, c['t0'] + CLIP_MIN), c['t0'] + CLIP_MAX)
+                    ch = True
+            keep = t - cam.get('clip_days', 30) * 86400_000
+            n = len(cam['clips'])
+            cam['clips'] = [c for c in cam['clips'] if (c['to'] or t) >= keep][:300]
+            ch = ch or len(cam['clips']) != n
+        return ch
+
+    def cam_allowed(self, acc, cid):
+        """May this account watch this camera? Response team and technician: yes; a landowner: if it covers their land."""
+        cam = by_id(self.S.get('cameras') or [], cid)
+        if not cam or not acc:
+            return None
+        if acc['role'] in CAN_ACT or acc['role'] == 'tech':
+            return cam
+        if acc['role'] == 'owner':
+            return cam if self.owner_cam(acc, cam) else None
+        return None
+
+    def owner_cam(self, acc, cam):
+        mine = [p for p in self.S['parcels'] if p['owner'] == acc['id']]
+        return any(poly_dist(cam, q['poly']) * self.MPX <= cam.get('range_m', 9000) for q in mine)
 
     def area_ha(self, poly):
         a, j = 0, len(poly) - 1
@@ -206,12 +286,12 @@ class Node:
             'alerts': [], 'fires': [], 'hotspots': [],
             'firms': {'status': 'off', 'origin': None, 'updated': None, 'last_pass': None, 'error': None},
             'resident': [], 'messages': [], 'held': 0, 'next_update': None,
-            'burns': [{'id': 'B1', 'node': 'N08', 'zone': 'Z6', 'parcel': 'P2', 'start': t - 3600_000, 'end': t + 3 * 3600_000, 'by': 'o1',
+            'burns': [{'id': 'B1', 'node': 'N04', 'zone': 'Z6', 'parcel': 'P2', 'start': t - 3600_000, 'end': t + 3 * 3600_000, 'by': 'o1',
                        'ts': t - 26 * 3600_000, 'status': 'approved', 'decided_by': 'u2', 'decided_at': t - 20 * 3600_000, 'note': ''}],
             'reports': [],
             'parcels': [{'id': p['id'], 'name': p['name'], 'owner': p['owner'], 'use': p['use'], 'poly': p['poly'],
                          'ha': self.area_ha(p['poly']), 'zone': self.zone_near(poly_centre(p['poly']))} for p in s['parcels']],
-            'tests': [], 'audit': [], 'users': [], 'accounts': [],
+            'tests': [], 'audit': [], 'users': [], 'accounts': [], 'telemetry': None, 'cameras': [],
         }
 
     def restore(self):
@@ -219,6 +299,10 @@ class Node:
         try:
             d = json.load(open(self.state_path, encoding='utf-8'))
             self.S, self.seq = d['S'], d['seq']
+            if [n['id'] for n in self.S['nodes']] != [n['id'] for n in self.site['nodes']]:
+                return False                  # the sensor list in site.json changed: start from it
+            if not self.S.get('telemetry'):
+                self.S['telemetry'] = self.telemetry_init(self.S['nodes'], now())
             for m in self.S['messages']:          # cut off while sending: send it again
                 if m['status'] == 'sending':
                     m['status'] = 'queued'
@@ -917,8 +1001,9 @@ class Node:
 
     # ---------- radio: what the sensors send ----------
     def packet(self, p):
-        """One decoded LoRa packet. Heartbeat: {"t":"hb","node":"N07","battery":81,"rssi":-84}.
-        Event: {"t":"event","node":"N07","score":82,"plume":82,"heat":70,"pm":true,"neighbour":"N06"}."""
+        """One decoded LoRa packet. Heartbeat: {"t":"hb","node":"N03","battery":81,"rssi":-84}.
+        Event: {"t":"event","node":"N03","score":82,"plume":82,"heat":70,"pm":true,"neighbour":"N02"}.
+        Any packet may carry readings: pm (PM2.5 µg/m³), co (ppm), temp (°C), rh (%), ir (flame 0-100), therm (°C)."""
         n = by_id(self.S['nodes'], p.get('node'))
         if not n:
             return False
@@ -928,6 +1013,10 @@ class Node:
         for k in ('battery', 'rssi', 'fw'):
             if k in p:
                 n[k] = p[k]
+        got = {READ_KEYS[k]: p[k] for k in p if k in READ_KEYS and isinstance(p[k], (int, float)) and not isinstance(p[k], bool)}
+        if got:
+            n['read'] = dict(n.get('read') or {}, **got)
+            n['read_ts'] = now()
         if p.get('t') == 'event':
             self.suspect(n, p)
         self.dirty = True
@@ -1083,11 +1172,11 @@ class Node:
     def scenario(self, step):
         S = self.S
         if step == 'n07':
-            self.packet({'t': 'event', 'node': 'N07', 'score': 82, 'plume': 82, 'heat': 70, 'pm': True, 'neighbour': 'N06'})
+            self.packet({'t': 'event', 'node': 'N03', 'score': 82, 'plume': 82, 'heat': 70, 'pm': True, 'neighbour': 'N02'})
         elif step == 'weak':
-            self.packet({'t': 'event', 'node': 'N12', 'score': 55, 'pm': True})
+            self.packet({'t': 'event', 'node': 'N07', 'score': 55, 'pm': True})
         elif step == 'burn':
-            self.packet({'t': 'event', 'node': 'N08', 'score': 70, 'plume': 64, 'heat': 40, 'pm': True})
+            self.packet({'t': 'event', 'node': 'N04', 'score': 70, 'plume': 64, 'heat': 40, 'pm': True})
         elif step == 'three':
             made = []
             for fid0 in ('A', 'C', 'B'):
@@ -1122,7 +1211,7 @@ class Node:
             if S['firms'].get('origin') != 'nasa':
                 S['firms'] = {'status': 'ok', 'origin': 'demo', 'updated': t, 'last_pass': lst[-1]['ts'], 'error': None}
         elif step == 'silent':
-            n = by_id(S['nodes'], 'N09')
+            n = by_id(S['nodes'], 'N05')
             n['silent'], n['last'] = True, now() - 18 * 60_000
         elif step == 'reset':
             self.acc.reset()
@@ -1134,6 +1223,74 @@ class Node:
         return True
 
     # ---------- clock: countdowns, drone, fire updates, SMS modem ----------
+    # ---------- readings ----------
+    def heat_at(self, n, ts):
+        """How much fire a box sees, 0 to 1 (simulation only): a pending alert's plume, more at a burning fire."""
+        e = 0
+        for f in self.S['fires']:
+            if f.get('node') == n['id'] and f['status'] == 'active' and ts >= f['ts'] - RAMP:
+                e = max(e, (0.3 if f.get('phase') == 'contained' else 1) * min(1, max(0, (ts - f['ts'] + RAMP) / RAMP)))
+        for a in self.S['alerts']:
+            if a['node'] == n['id'] and ts >= a['ts'] and a['status'] in ('pending', 'planned_burn'):
+                k = 0.45 if a['status'] == 'planned_burn' else 0.25 + (a.get('plume') or 40) / 250
+                e = max(e, k * min(1, max(0, (ts - a['ts']) / RAMP)))
+        return e
+
+    def reading(self, n, ts, e):
+        """Simulated readings: a quiet day with its daily swing, plus what a fire adds."""
+        c, i = ord(n['id'][2]), ts // TM_STEP
+        lt = time.localtime(ts / 1000)
+        d = math.sin((lt.tm_hour + lt.tm_min / 60 - 9) / 24 * 2 * math.pi)
+        def r(k):
+            x = math.sin((c * 7 + k) * 12.9898 + i * 78.233) * 43758.5453
+            return x - math.floor(x)
+        t = 21 + 8 * d + (c % 3) - 1 + (r(1) - .5) * .8 + 6 * e
+        return {'pm': round(8 + 3 * d + r(2) * 5 + 320 * e * (.85 + .3 * r(3))),
+                'co': round(.35 + .2 * r(4) + 32 * e * (.85 + .3 * r(5)), 1),
+                't': round(t, 1), 'rh': round(max(8, 46 - 16 * d + (r(6) - .5) * 4 - 14 * e)),
+                'ir': round(min(100, 1 + r(7) * 3 + 90 * e * (.9 + .2 * r(8)))),
+                'th': round(t + 5 + 11 * max(0, d) + r(9) * 2 + 240 * e * (.85 + .3 * r(10))),
+                'bat': n['battery'], 'rssi': round(n['rssi'] + (r(11) - .5) * 6)}
+
+    def telemetry_init(self, nodes, t):
+        """Two hours of history: simulated in --sim, empty until the first packets otherwise."""
+        end = t // TM_STEP * TM_STEP
+        T = {'step': TM_STEP, 'end': end, 'series': {}}
+        for n in nodes:
+            s = T['series'][n['id']] = {k: [] for k in METRICS}
+            for j in range(TM_KEEP - 1, -1, -1):
+                v = self.reading(n, end - j * TM_STEP, 0) if self.sim else None
+                for k in METRICS:
+                    s[k].append(v[k] if v else None)
+            if self.sim:
+                n['read'] = {k: v[k] for k in METRICS[:6]}
+        return T
+
+    def sample(self, t):
+        """Every 30 s, one sample per box: its last readings if it called in lately, else a gap."""
+        T, any_ = self.S['telemetry'], False
+        guard = 0
+        while T['end'] + TM_STEP <= t and guard < TM_KEEP:
+            guard += 1
+            T['end'] += TM_STEP
+            any_ = True
+            for n in self.S['nodes']:
+                s = T['series'].setdefault(n['id'], {k: [None] * TM_KEEP for k in METRICS})
+                quiet = n.get('silent') or T['end'] - n['last'] > 2 * TM_STEP
+                if self.sim:
+                    v = None if n.get('silent') else self.reading(n, T['end'], self.heat_at(n, T['end']))
+                    if v:
+                        n['read'] = {k: v[k] for k in METRICS[:6]}
+                else:
+                    rd = n.get('read') or {}
+                    v = None if quiet else dict(rd, bat=n.get('battery'), rssi=n.get('rssi'))
+                for k in METRICS:
+                    s[k].append(v.get(k) if v else None)
+                    del s[k][:-TM_KEEP]
+        if T['end'] + TM_STEP <= t:
+            T['end'] = t // TM_STEP * TM_STEP
+        return any_
+
     def tick(self):
         S, t = self.S, now()
         S['updated'] = t
@@ -1145,6 +1302,11 @@ class Node:
             for n in S['nodes']:
                 if not n.get('silent') and t - n['last'] > 30000:
                     n['last'] = t - random.randint(0, 2999)
+                    self.dirty = True
+                # the live reading, every 5 s, before the next 30 s sample is stored
+                if not n.get('silent') and t - (n.get('read_ts') or 0) >= 5000:
+                    v = self.reading(n, t, self.heat_at(n, t))
+                    n['read'], n['read_ts'] = {k: v[k] for k in METRICS[:6]}, t
                     self.dirty = True
         for a in list(S['alerts']):
             if a['status'] == 'pending' and a.get('escalate_at') and t >= a['escalate_at']:
@@ -1176,6 +1338,10 @@ class Node:
                     f['arrival'] -= 1
             S['held'] += len(self.burning())          # nothing changed in level or direction: no repeat SMS
             S['next_update'] = t + UPDATE_EVERY_S * 1000
+            self.dirty = True
+        if self.sample(t):
+            self.dirty = True
+        if self.cam_clips(t):
             self.dirty = True
         if self.modem(t):
             self.dirty = True
@@ -1219,7 +1385,8 @@ class Node:
                 'roads': S['roads'], 'peaks': S['peaks'], 'base': S['base'], 'central': S['central'],
                 'drone': {'x': S['central']['x'], 'y': S['central']['y'], 'status': 'home', 'target': None}, 'siren': False,
                 'alerts': [], 'fires': [], 'hotspots': [], 'nodes': [], 'messages': [], 'resident': [], 'burns': [], 'reports': [],
-                'parcels': [], 'tests': [], 'audit': [], 'firms': {'status': 'off'}, 'held': 0, 'next_update': None, 'users': [], 'accounts': []}
+                'parcels': [], 'tests': [], 'audit': [], 'firms': {'status': 'off'}, 'held': 0, 'next_update': None, 'users': [], 'accounts': [], 'telemetry': None,
+                'cameras': []}
 
     def owner_view(self, acc):
         S, v = self.S, self.base()
@@ -1256,6 +1423,8 @@ class Node:
         v['reports'] = reps
         v['messages'] = [pick(m, ['id', 'ts', 'prio', 'to', 'lang', 'text', 'status', 'direct']) for m in S['messages']
                          if m['to'] == 'owner' and acc['id'] in (m.get('owners') or [])]
+        # the lookout camera when it covers their land; only the clips of what happened near them
+        v['cameras'] = [dict(c, clips=[k for k in c['clips'] if near(k, self.OWNER_SEE)]) for c in S.get('cameras') or [] if self.owner_cam(acc, c)]
         return v
 
     def view(self, acc):
@@ -1270,4 +1439,8 @@ class Node:
             return v
         v = dict(self.S)
         v['accounts'] = []
+        # who signed in, when, and what happened to accounts is for the administrator only
+        v['audit'] = [e for e in self.S['audit'] if e['act'] not in ACC_ACTS]
+        if acc['role'] != 'tech':
+            v['telemetry'] = None     # two hours of readings: only the technician's screen needs them
         return v

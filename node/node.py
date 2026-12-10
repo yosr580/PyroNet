@@ -213,6 +213,55 @@ class Server:
             except Exception as e:          # one bad tick must not stop the node
                 print('tick error:', repr(e), flush=True)
 
+    # ---------- camera images: /cam/<id>/live and /cam/<id>/frame?at=<ms>, for a signed-in screen ----------
+    async def on_http(self, method, path, q, headers, writer):
+        from wsnet import http_reply
+        parts = path.strip('/').split('/')
+        if len(parts) != 3 or parts[0] != 'cam':
+            return False
+        acc = self.node.acc.session(q.get('token'))[0]
+        cam = self.node.cam_allowed(acc, parts[1])
+        if not cam:
+            await http_reply(writer, 403, 'Forbidden', b'forbidden')
+            return True
+        rec = self.node.recorders.get(cam['id'])
+        if not rec:                                      # simulated: the screen draws it
+            await http_reply(writer, 404, 'Not Found', b'no camera')
+            return True
+        if parts[2] == 'live':
+            if not rec.latest:
+                await http_reply(writer, 503, 'Service Unavailable', b'camera offline')
+            elif not await rec.live(writer):
+                await http_reply(writer, 503, 'Service Unavailable', b'too many viewers')
+            return True
+        if parts[2] == 'frame':
+            try:
+                at = int(q.get('at') or 0)
+            except ValueError:
+                at = 0
+            if at <= 0 or acc['role'] == 'owner' and not self.owner_may(acc, cam, at):
+                await http_reply(writer, 403 if at > 0 else 400, 'Forbidden' if at > 0 else 'Bad Request', b'no')
+                return True
+            hit = rec.frame_at(at)
+            if not hit:
+                await http_reply(writer, 404, 'Not Found', b'nothing recorded then')
+                return True
+            with open(hit[0], 'rb') as f:
+                body = f.read()
+            await http_reply(writer, 200, 'OK', b'' if method == 'HEAD' else body, 'image/jpeg',
+                             'X-Frame-Ts: %d\r\n' % hit[1])
+            return True
+        await http_reply(writer, 404, 'Not Found', b'not found')
+        return True
+
+    def owner_may(self, acc, cam, at):
+        """A landowner scrolls back over the last day, and further only inside the clips of what happened near them."""
+        if at >= now() - cam.get('keep_h', 24) * 3600_000:
+            return True
+        mine = self.node.owner_view(acc).get('cameras') or []
+        c = next((x for x in mine if x['id'] == cam['id']), None)
+        return bool(c) and any(k['from'] - 5000 <= at <= (k['to'] or now()) + 5000 for k in c['clips'])
+
     # ---------- radio (LoRa receiver stand-in): one JSON packet per line ----------
     async def on_radio(self, reader, writer):
         try:
@@ -269,7 +318,16 @@ async def main():
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(crt, key)
     port = a.port or (8443 if a.tls else 8000)
-    web = await asyncio.start_server(make_handler(a.web, srv.on_socket), a.host, port, ssl=ctx)
+    # the lookout camera: recorded and relayed when site.json gives its stream and the sensors are real
+    tasks = []
+    if not a.sim:
+        from camera import Recorder
+        for d in node.cam_defs:
+            if d.get('url'):
+                rec = node.recorders[d['id']] = Recorder(node, d, a.data)
+                tasks += [asyncio.ensure_future(rec.run()), asyncio.ensure_future(rec.keeper())]
+                print('Camera %s: %s' % (d['id'], d['url']), flush=True)
+    web = await asyncio.start_server(make_handler(a.web, srv.on_socket, routes=srv.on_http), a.host, port, ssl=ctx)
     radio = await asyncio.start_server(srv.on_radio, '127.0.0.1', a.radio_port)
     print('PyroNet node: %s://%s:%d/  (%s, data in %s)' % ('https' if a.tls else 'http', a.host, port,
                                                            'simulated sensors' if a.sim else 'waiting for radio packets', a.data), flush=True)
