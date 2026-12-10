@@ -204,17 +204,139 @@ and numbers travel over LoRa.*
 | Vorwerk, same dataset, Industrial Hall | the same in a large hall, where smoke is diluted (harder) |
 | Blattmann, Smoke Detection Dataset (Kaggle) | **clean air only**: what normal air looks like (its fire labels are not aligned with the gas signal, so they are not used) |
 
-### Model 2 and model 3 in short
+### Model 2: the regional danger model, step by step
 
-- **Regional danger model.** A logistic regression with four numbers:
-  `P(fire day) = σ(−19.587 + 0.199 × FFMC + 0.074 × ISI + 0.170 × FWI)`, where FFMC is how dry the fine fuel is,
-  ISI how fast a fire would spread (from wind and dryness) and FWI the overall fire danger index. The drier and
-  windier, the higher the probability. Trained on 1,215 Algerian days; it does not detect fires, it says how much
-  any alert should worry us.
-- **Fire classifier (CNN).** A small neural network (MobileNetV2) that learned what flames look like from about 86,000
-  labelled photos, compressed to 8-bit integers (631 kB) so it can fit on a microcontroller. An alarm needs 3
-  consecutive frames above the threshold. It is weak on smoke, so the camera also runs a separate plume-growth check
-  that needs no training.
+This model does **not** detect fires. It answers a different question: *on a day like today, would a fire start
+and spread easily?* Its answer tells the central node how worried to be about any alert that arrives.
+
+It uses three codes of the **Canadian Fire Weather Index (FWI) system**, the standard way forest services turn
+weather into fire danger:
+
+| Code | Meaning in plain words | Grows when |
+|---|---|---|
+| **FFMC** (Fine Fuel Moisture Code, 0 to 101) | how dry the fine dead fuel is: needles, dry grass, litter | hot, dry, sunny days without rain |
+| **ISI** (Initial Spread Index) | how fast a fire would spread once lit | dry fine fuel **and** strong wind |
+| **FWI** (Fire Weather Index) | overall danger: spread speed combined with how dry the deeper fuel is after weeks without rain | long dry spells, wind |
+
+On the central node:
+
+1. **Gets the weather of the day.** The operator types FFMC, FWI, wind speed, wind direction and fuel type on the
+   Watchtower page, from the daily forecast (defaults: FFMC 90, FWI 30, 20 km/h). On the PC, the same values are
+   passed with `--ffmc --fwi --wind` and can be changed on the dashboard.
+2. **Computes ISI itself** from the wind and FFMC (the same formula is used for the spread forecast):
+   `m = 147.2 (101 − FFMC) / (59.5 + FFMC)`, `ISI = 0.208 · e^(0.05039 · wind) · 91.9 · e^(−0.1386 m) · (1 + m^5.31 / 4.93·10⁷)`.
+3. **Runs the model**, one formula with four numbers:
+   `P(fire day) = σ(−19.587 + 0.199 × FFMC + 0.074 × ISI + 0.170 × FWI)`
+   where `σ(z) = 1 / (1 + e^(−z))` squeezes any number into a probability between 0 and 1.
+4. **Gives a danger class** for the page: LOW below 0.10, MODERATE below 0.30, HIGH below 0.60, VERY HIGH below 0.85,
+   EXTREME above.
+5. **Feeds the event score:** `25 × P(fire day)` is one of its three terms, so the same smoke alarm scores higher on
+   a dangerous day.
+
+**Two days, worked out:**
+
+| | Mild spring day | Hot, windy summer day |
+|---|---|---|
+| Inputs | FFMC 70, FWI 3, wind 10 km/h | FFMC 90, FWI 30, wind 20 km/h |
+| ISI (computed) | ≈ 1.0 | ≈ 11.7 |
+| `P(fire day)` | ≈ 0.006 | ≈ 0.986 |
+| Class | LOW | EXTREME |
+| Danger term in the event score | ≈ 0 points out of 25 | ≈ 25 points out of 25 |
+
+**Why only these three codes?** Temperature, humidity, wind and rain are already folded inside them. When raw
+temperature and humidity were added again, the regression gave them physically wrong signs (a hotter day looking
+safer), because the inputs are strongly correlated. The training notebook now checks that all three weights are
+positive: worse fire weather can never lower the danger.
+
+**Why a simple logistic regression?** The link between these codes and fire days is almost monotone, so a weighted
+sum captures it: boosted trees only reached 0.964 AUC against 0.963. Four numbers fit anywhere, behave sensibly
+for weather outside the training range, and give a calibrated probability, which the event score needs. If the
+model file is missing, the central node falls back to the old rule `min(FWI / 38, 1)`.
+
+**Training once, running on the device:**
+
+| | Training (done once) | Running (on the central node) |
+|---|---|---|
+| Where | Kaggle, `notebooks/2_danger_model.ipynb`, under a minute on a CPU | central node ESP32 (and the PC pipeline) |
+| Uses | 1,215 labelled days | today's FFMC, FWI and wind |
+| What happens | the regression finds the 4 numbers | one formula is evaluated |
+| Result | `danger_model.h` | `P(fire day)` and the danger class |
+
+**Data:** the Algerian Forest Fires dataset (Abid; UCI 547 and its extended version on Mendeley): 1,215 days from
+2012 to 2021, 633 of them fire days, each with noon weather, the FWI codes and a "fire / not fire" label. Northern
+Algeria shares the climate, fuels (Aleppo pine, cork oak, maquis) and fire season of northern Tunisia, which makes it
+the closest public labelled data. Result on 5 folds: ROC-AUC 0.963, recall 0.90, precision 0.88; `P ≥ 0.486`
+catches 90 % of the fire days.
+
+**Limits:** the labels are Algerian, not Tunisian; the file has no usable region column, so validation used random
+folds rather than a held-out region; and the weather is typed in by hand (no live weather feed yet). A Tunisian
+version (NASA FIRMS fire days × ERA5 weather for Siliana, Zaghouan, Béja) fits the same notebook.
+
+### Model 3: the fire classifier (CNN), step by step
+
+This model **looks** instead of smelling: it gives the probability that one camera image shows flames. Its job is to
+**confirm** an alert with an independent kind of evidence (the CAM cue), and to let an operator see what is happening.
+
+In this version it runs on the PC (the ESP32-CAM target is the next step). Every 2 seconds:
+
+1. **Grabs a frame** from the ESP32-CAM over Wi-Fi (`http://<camera>/capture`, a 320 × 240 JPEG).
+2. **Shrinks the whole frame** to 128 × 128, then to 96 × 96 pixels, smoothly (exactly as during training: the
+   picture is squashed, not cropped, so nothing at the edges is lost).
+3. **Scales the pixels** from 0–255 to −1…+1, then to 8-bit integers (`q = round(x / 0.00784) − 1`), the format the
+   network expects.
+4. **Runs the network.** MobileNetV2 is a stack of small convolution filters: the first layers react to edges and
+   colours, the middle ones to textures, the last ones to shapes such as flame tongues. "Width 0.35" means a slim
+   version with 35 % of the usual filters, so it fits on a microcontroller: 412,770 learned numbers.
+5. **Reads the fire output** (`p = (q + 128) / 256`, between 0 and 1). The network also has a smoke output, but the
+   deployed version was trained for fire only, so the smoke output is ignored.
+6. **Waits for 3 frames in a row** above the threshold (0.41 on the PC, which catches 90 % of fires on validation;
+   0.22 gives the best balance of precision and recall). Only then does it raise the CAM cue. One frame alone (a
+   lamp, a sunset, an orange shirt) never triggers it.
+
+**On the field node today,** the CAM cue comes from a simpler check that needs no training, the **plume-growth
+check**: the camera takes 3 grey frames 0.8 s apart and compares them with the usual background; if the changed area
+covers at least 2 % of the image, grows by at least 15 % and is not a whole-image light change (sunset, cloud
+shadow), the verdict is SMOKE, with the smoke's direction. It catches what *grows*, which complements the CNN, weak on
+smoke.
+
+**Why this network?** MobileNetV2 0.35 is the largest proven architecture that fits the ESP32-CAM (4 MB flash, PSRAM
+for the working memory). Larger detectors such as EfficientNet-Lite or YOLO do not fit this board.
+
+**Why 8-bit integers (int8)?** Storing each weight as an integer instead of a decimal number makes the model 4 times
+smaller (631 kB) and much faster on a microcontroller, for a small loss of accuracy. The thresholds were chosen on the
+int8 model's own outputs, so they match what the board will compute.
+
+**How it was trained** (`ml/fire_classifier/train.py`, on a GPU):
+
+- **Data:** 85,953 images from six public sources (D-Fire, FASDD from the ground and from drones, Pyro-SDIS and
+  HPWREN FIgLib watch towers, BoWFire with fire-like decoys such as sunsets and red objects).
+- **Unknown labels are not "no fire":** some sources mark only smoke, others only fire. A missing label is masked in
+  the loss, so the network is never taught that flames are absent where nobody looked.
+- **No cheating between training and test:** near-identical images (same camera, same video) are grouped, and a whole
+  group goes either to training or to test, never both.
+- **Fairness between sources:** small sources are shown more often, so the big ones do not dominate.
+- **Camera realism:** training images are randomly blurred, noised, JPEG-compressed and colour-balanced to look like
+  cheap cameras; colours are never shifted, because the colour of a flame is a real clue.
+- **Selection:** several variants were trained with 3 random seeds each; the deployed one was chosen on validation
+  images only, then measured once on the test images.
+
+**Training once, running on the device:**
+
+| | Training (done once) | Running (every 2 s) |
+|---|---|---|
+| Where | GPU (WSL), about 15 minutes per run | PC today; ESP32-CAM next (`firmware/cnn/pyronet_cnn.h` is ready) |
+| Uses | 85,953 labelled images | one camera frame |
+| What happens | the 412,770 weights are learned | the frame goes once through the network |
+| Time | minutes per run | about 10 ms on a PC; target under 2 s on the ESP32-CAM |
+| Result | `pyronet_int8.tflite`, `pyronet_model.h` | `P(fire)` |
+
+**Result:** fire ROC-AUC 0.976 on the test images (int8): 0.974 on ground photos, 0.987 on drone photos, 0.958 on
+D-Fire, 0.946 on BoWFire.
+
+**Limits:** the network has never seen an image from our ESP32-CAM (different colours, noise, lens), and a live test
+with a phone camera showed false alarms indoors. Notebook 3 is ready to adapt it with labelled ESP32-CAM frames (keys
+1 / 2 / 3 on the dashboard). Smoke from distant tower cameras stays weak, which is why the plume-growth check handles
+smoke.
 
 ### Model details and results
 
