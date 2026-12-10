@@ -103,7 +103,120 @@ particle sensor, electrochemical CO cell, thermal array, enclosure with radiatio
 
 ## 5. The AI models
 
-### Trained models
+### Three models, three questions
+
+PyroNet has three trained models. Each one answers a different question, at a different moment, on a different
+device.
+
+| | Model 1: gas risk | Model 2: regional danger | Model 3: fire classifier (CNN) |
+|---|---|---|---|
+| Question | is something starting to burn **here, right now**? | is **today** a dangerous day? | does this **camera image** show flames? |
+| Looks at | the air around the field node | the weather of the day | one camera frame |
+| Runs on | field node ESP32, every 2 s | central node | PC for now (ESP32-CAM later) |
+| Output | `P_gas` 0 to 1, `S_node = 100 × P_gas` | `P(fire day)` 0 to 1 and a danger class | `P(fire)` 0 to 1 |
+| Role | **detects** the fire start (the core of the project) | says **how urgent** an alert is | **confirms** with the eye |
+
+**How they work together, on one example.** Litter starts smouldering near a node on a hot, windy afternoon:
+
+1. **Gas model:** CO and smoke gases rise, `P_gas` climbs; the node now has a GAS cue and a CO cue, two different
+   kinds of evidence, so it declares **FIRE** and sends it over LoRa.
+2. **Camera:** if it sees a growing plume or flames, a CAM cue confirms the alert.
+3. **Danger model:** at the central node, today's weather gives a high `P(fire day)`.
+4. **Event score:** `S = 0.6 × S_node + 25 × P(fire day) + 15 × [second cue]`; a high score sends an urgent SMS.
+
+### Model 1: the gas risk model, step by step
+
+Every 2 seconds the field node:
+
+1. **Reads the sensors:** MQ-2, MQ-4, MQ-5 (smoke and pyrolysis gases), MQ-7 (carbon monoxide), BME280 and DHT11
+   (temperature, humidity).
+2. **Compares each gas with its own "normal".** At start-up, after a 5-minute heater warm-up, each sensor records
+   60 s of clean air: its normal level (baseline) and its normal noise. Its alarm threshold is
+   `θ = max(3 × noise, minimum step)`.
+3. **Computes 12 features.** Every gas value is expressed as *how many times its own threshold it is above normal*:
+   strongest sensor, second strongest, mean, how many sensors are above threshold, rise over 30 s, a slow-leak
+   detector (CUSUM, for smouldering), CO on its own, temperature rise and 30-second changes of temperature and
+   humidity.
+4. **Runs the model:** 250 small decision trees turn the 12 features into `P_gas`, the probability that this air
+   comes from a fire start.
+
+**Why measure each gas against its own noise?** No public fire dataset uses MQ sensors. The training data come from
+laboratory sensors that report ppm or raw counts, while an MQ sensor reports millivolts. Once every gas is expressed
+as "3 times above my normal", a laboratory CO cell and our MQ-7 mean the same thing to the model. This is what lets a
+model trained on laboratory sensors run on our MQ sensors. (Mathematically, the features do not change if a sensor's
+output is multiplied by a gain or shifted by an offset, as long as the threshold is set by the noise; see the paper.)
+
+**The model alone never declares a fire.** `P_gas ≥ 0.85` only raises the level to **SUSPECTED**. **FIRE** needs two
+*different* cues (gas + CO, gas + heat, gas + camera...) held in 3 of the last 5 cycles. A lighter, alcohol or perfume
+makes the gas model react, but brings no CO, heat or flame, so it can never reach FIRE.
+
+**The node smells only the air around itself:** the fire must be close enough for its gases to reach the sensors.
+That distance depends on wind and fire size and has not been measured outdoors yet; the laboratory fires were a few
+metres from the sensors.
+
+### Training once, running on the device
+
+The prototype **never trains**. Training is done once, on a PC or Kaggle; the device only *uses* the finished model.
+
+| | Training (done once) | Running (every 2 s on the ESP32) |
+|---|---|---|
+| Where | PC / Kaggle (`notebooks/`) | field node ESP32 |
+| Uses | the public datasets, millions of samples | only the current 12 features |
+| What happens | the algorithm **builds** the 250 trees | the ESP32 **walks through** the 250 finished trees |
+| Time | minutes | microseconds |
+| Result | the file `risk_model.h` | one number, `P_gas` |
+
+Think of a chef writing a recipe book (training) and someone following a recipe (running). Each tree is a tiny
+flowchart of at most 4 yes/no questions ("is CO above 2.1 times its threshold?"), and its answer adds a small number
+to a score. The whole model is about 1,000 comparisons and 250 additions: on a 240 MHz ESP32 this takes microseconds,
+while the sensors are read only every 2 seconds.
+
+```c
+for (int t = 0; t < 250; t++) {          // for each tree
+  int n = RM_ROOT[t];
+  while (n >= 0)                          // walk down: at most 4 questions
+    n = (x[RM_FEAT[n]] <= RM_THR[n]) ? RM_LEFT[n] : RM_RIGHT[n];
+  s += RM_LEAF[~n];                       // add the leaf's value
+}
+p = 1 / (1 + exp(-s));                    // the sum becomes a probability
+```
+
+**Why the node decides on its own instead of sending its data to a PC:**
+
+1. **There is no PC, no internet and maybe no Wi-Fi at the forest edge.** If the decision depended on a PC, the alert
+   would stop when the PC, the Wi-Fi or the power failed: exactly the fragile situation PyroNet is built for.
+2. **LoRa carries decisions, not raw data.** A 28-byte frame every few seconds is enough for "level FIRE, score 92",
+   not for streaming every sensor value to be analysed elsewhere.
+3. **No delay and no single point of failure:** even if the central node is down, the field node knows locally that
+   there is a fire.
+4. **It costs nothing:** 34 kB of flash, microseconds per decision.
+
+The **PC pipeline** (`pc/pyronet_pc`) is for demonstration and data collection: dashboard, camera CNN, logs. It
+reads the **same** `risk_model.h`, so the PC and the ESP32 give identical answers. In a real deployment no PC is
+needed. Rule of the project: *training is done once on a PC; devices only run small, fixed models; only verdicts
+and numbers travel over LoRa.*
+
+**Which data trains model 1** (training only; the prototype never reads these files):
+
+| Dataset | Used for |
+|---|---|
+| Vorwerk, Indoor Fire Dataset with Distributed Multi-Sensor Nodes (EN54 test room) | real laboratory fires and nuisances |
+| Vorwerk, same dataset, Industrial Hall | the same in a large hall, where smoke is diluted (harder) |
+| Blattmann, Smoke Detection Dataset (Kaggle) | **clean air only**: what normal air looks like (its fire labels are not aligned with the gas signal, so they are not used) |
+
+### Model 2 and model 3 in short
+
+- **Regional danger model.** A logistic regression with four numbers:
+  `P(fire day) = σ(−19.587 + 0.199 × FFMC + 0.074 × ISI + 0.170 × FWI)`, where FFMC is how dry the fine fuel is,
+  ISI how fast a fire would spread (from wind and dryness) and FWI the overall fire danger index. The drier and
+  windier, the higher the probability. Trained on 1,215 Algerian days; it does not detect fires, it says how much
+  any alert should worry us.
+- **Fire classifier (CNN).** A small neural network (MobileNetV2) that learned what flames look like from about 86,000
+  labelled photos, compressed to 8-bit integers (631 kB) so it can fit on a microcontroller. An alarm needs 3
+  consecutive frames above the threshold. It is weak on smoke, so the camera also runs a separate plume-growth check
+  that needs no training.
+
+### Model details and results
 
 | | Gas risk model | Fire classifier (CNN) | Regional danger model |
 |---|---|---|---|
