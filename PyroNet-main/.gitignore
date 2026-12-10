@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+# recordings and run outputs (keep them out of git, share them as datasets)
+data/
+logs/
+ml/fire_classifier/runs/
+# Arduino build output
+build/
+*.bin
+*.elf
+.DS_Store
+Thumbs.db

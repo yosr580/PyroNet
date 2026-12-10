@@ -1,0 +1,48 @@
+name: watchtower
+description: "PyroNet Watchtower: wildfire alerts for Djebel Bargou"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  web_socket_channel: ^2.4.0
+  shared_preferences: ^2.2.3
+  http: ^1.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/i18n.json
+    - assets/basemap.json
+    - assets/map/
+  fonts:
+    - family: Plex
+      fonts:
+        - asset: assets/fonts/plex-sans-400.ttf
+        - asset: assets/fonts/plex-sans-500.ttf
+          weight: 500
+        - asset: assets/fonts/plex-sans-600.ttf
+          weight: 600
+    - family: PlexArabic
+      fonts:
+        - asset: assets/fonts/plex-sans-arabic-400.ttf
+        - asset: assets/fonts/plex-sans-arabic-500.ttf
+          weight: 500
+        - asset: assets/fonts/plex-sans-arabic-600.ttf
+          weight: 600
+    - family: PlexMono
+      fonts:
+        - asset: assets/fonts/plex-mono-400.ttf
+        - asset: assets/fonts/plex-mono-500.ttf
+          weight: 500

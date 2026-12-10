@@ -1,0 +1,849 @@
+[
+ {
+  "id": "pyronet_tab",
+  "type": "tab",
+  "label": "PyroNet",
+  "disabled": false,
+  "info": "MQTT broker (Aedes, port 1883), dashboard on /dashboard, bridge to the Watchtower (TCP 127.0.0.1:8766).\nNode map PyroNet id -> Watchtower sensor: function 'Watchtower bridge'."
+ },
+ {
+  "id": "brk",
+  "type": "mqtt-broker",
+  "name": "PyroNet broker (this PC)",
+  "broker": "127.0.0.1",
+  "port": "1883",
+  "clientid": "nodered-pyronet",
+  "autoConnect": true,
+  "usetls": false,
+  "protocolVersion": "4",
+  "keepalive": "60",
+  "cleansession": true,
+  "autoUnsubscribe": true,
+  "birthTopic": "",
+  "birthQos": "0",
+  "birthPayload": "",
+  "birthMsg": {},
+  "closeTopic": "",
+  "closeQos": "0",
+  "closePayload": "",
+  "closeMsg": {},
+  "willTopic": "",
+  "willQos": "0",
+  "willPayload": "",
+  "willMsg": {},
+  "userProps": "",
+  "sessionExpiry": ""
+ },
+ {
+  "id": "ui_base",
+  "type": "ui-base",
+  "name": "PyroNet",
+  "path": "/dashboard",
+  "appIcon": "",
+  "includeClientData": true,
+  "acceptsClientConfig": [
+   "ui-notification",
+   "ui-control"
+  ],
+  "showPathInSidebar": false,
+  "headerContent": "page",
+  "navigationStyle": "default",
+  "titleBarStyle": "default",
+  "showReconnectNotification": true,
+  "notificationDisplayTime": 1,
+  "showDisconnectNotification": true,
+  "allowInstall": false
+ },
+ {
+  "id": "ui_theme",
+  "type": "ui-theme",
+  "name": "PyroNet dark",
+  "colors": {
+   "surface": "#1b1b1b",
+   "primary": "#ff7a00",
+   "bgPage": "#111111",
+   "groupBg": "#1e1e1e",
+   "groupOutline": "#333333"
+  },
+  "sizes": {
+   "density": "default",
+   "pagePadding": "12px",
+   "groupGap": "12px",
+   "groupBorderRadius": "6px",
+   "widgetGap": "12px"
+  }
+ },
+ {
+  "id": "ui_page",
+  "type": "ui-page",
+  "name": "PyroNet",
+  "ui": "ui_base",
+  "path": "/",
+  "icon": "fire",
+  "layout": "grid",
+  "theme": "ui_theme",
+  "breakpoints": [
+   {
+    "name": "Default",
+    "px": "0",
+    "cols": "3"
+   },
+   {
+    "name": "Tablet",
+    "px": "576",
+    "cols": "6"
+   },
+   {
+    "name": "Small Desktop",
+    "px": "768",
+    "cols": "9"
+   },
+   {
+    "name": "Desktop",
+    "px": "1024",
+    "cols": "12"
+   }
+  ],
+  "order": 1,
+  "className": "",
+  "visible": "true",
+  "disabled": "false"
+ },
+ {
+  "id": "g_sys",
+  "type": "ui-group",
+  "name": "System",
+  "page": "ui_page",
+  "width": "12",
+  "height": "1",
+  "order": 1,
+  "showTitle": true,
+  "className": "",
+  "visible": "true",
+  "disabled": "false",
+  "groupType": "default"
+ },
+ {
+  "id": "g_nodes",
+  "type": "ui-group",
+  "name": "Field nodes",
+  "page": "ui_page",
+  "width": "12",
+  "height": "1",
+  "order": 2,
+  "showTitle": true,
+  "className": "",
+  "visible": "true",
+  "disabled": "false",
+  "groupType": "default"
+ },
+ {
+  "id": "g_cam",
+  "type": "ui-group",
+  "name": "Field camera (runs only when fire is suspected)",
+  "page": "ui_page",
+  "width": "6",
+  "height": "1",
+  "order": 3,
+  "showTitle": true,
+  "className": "",
+  "visible": "true",
+  "disabled": "false",
+  "groupType": "default"
+ },
+ {
+  "id": "g_score",
+  "type": "ui-group",
+  "name": "Event score",
+  "page": "ui_page",
+  "width": "6",
+  "height": "1",
+  "order": 4,
+  "showTitle": true,
+  "className": "",
+  "visible": "true",
+  "disabled": "false",
+  "groupType": "default"
+ },
+ {
+  "id": "g_ctrl",
+  "type": "ui-group",
+  "name": "Controls",
+  "page": "ui_page",
+  "width": "6",
+  "height": "1",
+  "order": 5,
+  "showTitle": true,
+  "className": "",
+  "visible": "true",
+  "disabled": "false",
+  "groupType": "default"
+ },
+ {
+  "id": "g_alerts",
+  "type": "ui-group",
+  "name": "Alerts",
+  "page": "ui_page",
+  "width": "6",
+  "height": "1",
+  "order": 6,
+  "showTitle": true,
+  "className": "",
+  "visible": "true",
+  "disabled": "false",
+  "groupType": "default"
+ },
+ {
+  "id": "aedes",
+  "type": "aedes broker",
+  "name": "PyroNet MQTT broker :1883",
+  "mqtt_port": 1883,
+  "mqtt_ws_bind": "port",
+  "mqtt_ws_port": "",
+  "mqtt_ws_path": "",
+  "cert": "",
+  "key": "",
+  "certname": "",
+  "keyname": "",
+  "persistence_bind": "memory",
+  "dburl": "",
+  "usetls": false,
+  "d": true,
+  "x": 150,
+  "y": 40,
+  "wires": [
+   [],
+   []
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "c_broker",
+  "type": "comment",
+  "name": "Broker = Mosquitto service on this PC (port 1883). No Mosquitto? enable the Aedes node on the left",
+  "info": "",
+  "x": 520,
+  "y": 40,
+  "wires": [],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_frame",
+  "type": "mqtt in",
+  "name": "field frames",
+  "topic": "pyronet/node/+/frame",
+  "qos": "1",
+  "datatype": "json",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 120,
+  "wires": [
+   [
+    "f_frame",
+    "f_cam",
+    "f_bridge",
+    "f_sys"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_status",
+  "type": "mqtt in",
+  "name": "central status",
+  "topic": "pyronet/central/status",
+  "qos": "1",
+  "datatype": "json",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 160,
+  "y": 220,
+  "wires": [
+   [
+    "f_sys"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_camstat",
+  "type": "mqtt in",
+  "name": "camera status",
+  "topic": "pyronet/cam/+/status",
+  "qos": "1",
+  "datatype": "json",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 160,
+  "y": 260,
+  "wires": [
+   [
+    "f_sys",
+    "f_cam"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_visstat",
+  "type": "mqtt in",
+  "name": "vision service",
+  "topic": "pyronet/pc/vision",
+  "qos": "1",
+  "datatype": "json",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 300,
+  "wires": [
+   [
+    "f_sys"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_jpg",
+  "type": "mqtt in",
+  "name": "camera images",
+  "topic": "pyronet/cam/+/jpg",
+  "qos": "1",
+  "datatype": "buffer",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 360,
+  "wires": [
+   [
+    "f_cam"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_vision",
+  "type": "mqtt in",
+  "name": "fire CNN verdict",
+  "topic": "pyronet/vision/+",
+  "qos": "1",
+  "datatype": "json",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 400,
+  "wires": [
+   [
+    "f_cam",
+    "f_bridge"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "in_alert",
+  "type": "mqtt in",
+  "name": "alerts",
+  "topic": "pyronet/node/+/alert",
+  "qos": "1",
+  "datatype": "json",
+  "broker": "brk",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 480,
+  "wires": [
+   [
+    "f_alert"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "tick",
+  "type": "inject",
+  "name": "every 5 s",
+  "props": [
+   {
+    "p": "topic",
+    "vt": "str"
+   }
+  ],
+  "repeat": "5",
+  "crontab": "",
+  "once": true,
+  "onceDelay": "1",
+  "topic": "tick",
+  "x": 140,
+  "y": 180,
+  "wires": [
+   [
+    "f_sys"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "f_frame",
+  "type": "function",
+  "name": "frame -> table, gauge, chart",
+  "func": "\nconst id = msg.topic.split('/')[2];\nconst f = msg.payload;\nf.ts = Date.now();\nconst nodes = flow.get('nodes') || {};\nnodes[id] = f;\nflow.set('nodes', nodes);\nconst gauge = id === '1' ? { payload: f.S } : null;\nreturn [{ payload: nodes }, gauge, { topic: 'S node ' + id, payload: f.S }, { topic: 'S_node ' + id, payload: f.sNode }];\n",
+  "outputs": 4,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 450,
+  "y": 120,
+  "wires": [
+   [
+    "t_nodes"
+   ],
+   [
+    "gauge_s"
+   ],
+   [
+    "chart_s"
+   ],
+   [
+    "chart_s"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "t_nodes",
+  "type": "ui-template",
+  "group": "g_nodes",
+  "page": "",
+  "ui": "",
+  "name": "node table",
+  "order": 1,
+  "width": "12",
+  "height": "1",
+  "head": "",
+  "format": "<template>\n  <div v-if=\"!msg || !msg.payload\" style=\"color:#888\">Waiting for the first frame from the central node...</div>\n  <table v-else class=\"pn\">\n    <tr><th>Node</th><th>Level</th><th>S</th><th>S_node</th><th>Cues</th><th>T / RH / VPD</th><th>Air (MQ dev %)</th><th>Camera</th><th>Link</th></tr>\n    <tr v-for=\"(f, id) in msg.payload\" :key=\"id\">\n      <td><b>{{ id }}</b></td>\n      <td :style=\"{background: colors[f.level]}\">{{ f.levelName }}<span v-if=\"f.calibrating\"> (calib.)</span></td>\n      <td><b>{{ f.S }}</b>/100</td>\n      <td>{{ f.sNode }}</td>\n      <td>{{ cues(f.cues) }}</td>\n      <td>{{ f.t !== undefined ? f.t.toFixed(1) + ' C / ' + f.rh + ' % / ' + f.vpd.toFixed(1) + ' kPa' : '-' }}<span v-if=\"f.p\"> / {{ f.p.toFixed(0) }} hPa</span></td>\n      <td style=\"font-size:12px\">{{ Object.entries(f.mq || {}).map(([k, v]) => k + ' ' + v.toFixed(1)).join('  ') }}</td>\n      <td>{{ f.camAwake ? 'AWAKE' : 'asleep' }}<span v-if=\"f.camAwake\"> p={{ f.camProb }}%</span></td>\n      <td>{{ f.via }}<span v-if=\"f.via === 'LORA'\"> {{ Math.round(f.rssi) }} dBm</span>, {{ age(f.ts) }}<span v-if=\"f.lost\"> lost {{ f.lost }}</span></td>\n    </tr>\n  </table>\n</template>\n<script>\nexport default {\n  data () { return { colors: ['#1a7f37', '#8a7a00', '#c05a00', '#c00000'], now: Date.now() } },\n  mounted () { this.timer = setInterval(() => { this.now = Date.now() }, 1000) },\n  unmounted () { clearInterval(this.timer) },\n  methods: {\n    cues (c) { const s = Object.keys(c || {}).filter(k => c[k]).map(k => k.toUpperCase()); return s.length ? s.join(' ') : 'none' },\n    age (ts) { return Math.max(0, Math.round((this.now - ts) / 1000)) + ' s ago' }\n  }\n}\n</script>\n<style>\n.pn { border-collapse: collapse; width: 100%; font-size: 14px }\n.pn td, .pn th { padding: 5px 6px; border-bottom: 1px solid #333; text-align: left }\n</style>",
+  "storeOutMessages": true,
+  "passthru": false,
+  "resendOnRefresh": true,
+  "templateScope": "local",
+  "className": "",
+  "x": 700,
+  "y": 100,
+  "wires": [
+   []
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "gauge_s",
+  "type": "ui-gauge",
+  "name": "",
+  "group": "g_score",
+  "order": 1,
+  "width": "3",
+  "height": "3",
+  "gtype": "gauge-half",
+  "gstyle": "needle",
+  "title": "Event score S (node 1)",
+  "units": "/100",
+  "icon": "",
+  "prefix": "",
+  "suffix": "",
+  "value": "payload",
+  "valueType": "msg",
+  "alwaysShowTitle": false,
+  "floatingTitlePosition": "top-left",
+  "segments": [
+   {
+    "from": "0",
+    "color": "#1a7f37"
+   },
+   {
+    "from": "40",
+    "color": "#b8a200"
+   },
+   {
+    "from": "60",
+    "color": "#d06000"
+   },
+   {
+    "from": "80",
+    "color": "#c00000"
+   }
+  ],
+  "min": 0,
+  "max": 100,
+  "sizeThickness": 16,
+  "sizeGap": 4,
+  "sizeKeyThickness": 8,
+  "styleRounded": true,
+  "styleGlow": false,
+  "className": "",
+  "x": 700,
+  "y": 140,
+  "wires": [],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "chart_s",
+  "type": "ui-chart",
+  "group": "g_score",
+  "name": "",
+  "label": "Scores, last hour",
+  "order": 2,
+  "chartType": "line",
+  "category": "topic",
+  "categoryType": "msg",
+  "xAxisLabel": "",
+  "xAxisProperty": "",
+  "xAxisPropertyType": "timestamp",
+  "xAxisType": "time",
+  "xAxisFormat": "",
+  "xAxisFormatType": "auto",
+  "xmin": "",
+  "xmax": "",
+  "yAxisLabel": "score",
+  "yAxisProperty": "payload",
+  "yAxisPropertyType": "msg",
+  "ymin": "0",
+  "ymax": "100",
+  "bins": 10,
+  "action": "append",
+  "stackSeries": false,
+  "pointShape": "circle",
+  "pointRadius": 3,
+  "showLegend": true,
+  "removeOlder": 1,
+  "removeOlderUnit": "3600",
+  "removeOlderPoints": "",
+  "colors": [
+   "#ff7a00",
+   "#46b5ff",
+   "#ff2a2a",
+   "#2ca02c",
+   "#a347e1",
+   "#d62728",
+   "#ff9896",
+   "#9467bd",
+   "#c5b0d5"
+  ],
+  "textColor": [
+   "#aaaaaa"
+  ],
+  "textColorDefault": false,
+  "gridColor": [
+   "#333333"
+  ],
+  "gridColorDefault": false,
+  "width": "6",
+  "height": "6",
+  "className": "",
+  "interpolation": "linear",
+  "x": 700,
+  "y": 180,
+  "wires": [
+   []
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "f_sys",
+  "type": "function",
+  "name": "system status",
+  "func": "\nconst s = flow.get('sys') || {};\nconst t = msg.topic;\nif (t === 'pyronet/central/status') { s.central = msg.payload; s.centralTs = Date.now(); }\nelse if (t && t.startsWith('pyronet/cam/')) { s.cam = msg.payload; s.camTs = Date.now(); }\nelse if (t === 'pyronet/pc/vision') { s.vision = msg.payload; }\nconst nodes = flow.get('nodes') || {};\ns.fireNodes = Object.keys(nodes).filter(k => nodes[k].level >= 3 && Date.now() - nodes[k].ts < 120000);\nflow.set('sys', s);\nreturn { payload: Object.assign({ now: Date.now() }, s) };\n",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 220,
+  "wires": [
+   [
+    "t_sys"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "t_sys",
+  "type": "ui-template",
+  "group": "g_sys",
+  "page": "",
+  "ui": "",
+  "name": "system",
+  "order": 1,
+  "width": "12",
+  "height": "1",
+  "head": "",
+  "format": "<template>\n  <div class=\"sys\" v-if=\"msg && msg.payload\">\n    <div :class=\"['b', fire ? 'red' : 'green']\">{{ fire ? 'FIRE DETECTED - node ' + msg.payload.fireNodes.join(', ') : 'No confirmed fire' }}</div>\n    <div class=\"row\">\n      <span :class=\"dot(centralOk)\"></span> Central node:\n      <b>{{ centralOk ? 'online' : 'offline' }}</b>\n      <template v-if=\"centralOk && c\">\n        | LoRa {{ c.lora ? 'ok' : 'OFF' }} | uplink {{ c.uplink ? 'yes' : 'no' }} | Wi-Fi clients {{ c.stations }}\n        | SIM: {{ c.sim }} ({{ c.numbers }} number(s)) | last SMS: {{ c.lastSms }}\n      </template>\n    </div>\n    <div class=\"row\" v-if=\"c\">\n      Danger <b>{{ c.dangerClass }}</b> (FWI {{ c.fwi }}, FFMC {{ c.ffmc }}, wind {{ c.windKmh }} km/h from {{ c.windFrom }}&deg;, {{ c.fuel }})\n      | spread toward <b>{{ c.spread.toward }}</b> {{ c.spread.rHead.toFixed(1) }} m/min: {{ c.spread.d30 }} m @30 min,\n      {{ c.spread.d60 }} m @60 min, {{ c.spread.intensity }} kW/m &rarr; {{ c.spread.means }}\n    </div>\n    <div class=\"row\">\n      <span :class=\"dot(msg.payload.vision && msg.payload.vision.online)\"></span> Vision service (fire CNN):\n      <b>{{ msg.payload.vision && msg.payload.vision.online ? 'running' : 'stopped' }}</b>\n      &nbsp; <span :class=\"dot(camOn)\"></span> Camera: <b>{{ camOn ? 'awake' : 'asleep' }}</b>\n      &nbsp; | <a href=\"http://localhost:8000/\" target=\"_blank\">Watchtower</a>\n      <span v-if=\"c\"> | <a href=\"http://192.168.4.1/\" target=\"_blank\">central node page</a></span>\n    </div>\n  </div>\n  <div v-else style=\"color:#888\">Waiting for the central node...</div>\n</template>\n<script>\nexport default {\n  computed: {\n    c () { return this.msg.payload.central && this.msg.payload.central.online ? this.msg.payload.central : null },\n    centralOk () { const p = this.msg.payload; return !!(this.c && p.now - p.centralTs < 30000) },\n    camOn () { const p = this.msg.payload; return !!(p.cam && p.cam.awake && p.cam.online !== false) },\n    fire () { return (this.msg.payload.fireNodes || []).length > 0 }\n  },\n  methods: { dot (ok) { return ok ? 'dot ok' : 'dot ko' } }\n}\n</script>\n<style>\n.sys .b { padding: 10px; font-size: 20px; font-weight: bold; text-align: center; border-radius: 6px; margin-bottom: 8px }\n.sys .green { background: #1a7f37 } .sys .red { background: #c00000 }\n.sys .row { margin: 4px 0 } .sys a { color: #ff7a00 }\n.dot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 4px }\n.dot.ok { background: #3c3 } .dot.ko { background: #c33 }\n</style>",
+  "storeOutMessages": true,
+  "passthru": false,
+  "resendOnRefresh": true,
+  "templateScope": "local",
+  "className": "",
+  "x": 640,
+  "y": 220,
+  "wires": [
+   []
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "f_cam",
+  "type": "function",
+  "name": "camera card",
+  "func": "\nconst c = flow.get('cam') || {};\nconst t = msg.topic || '';\nif (t.endsWith('/jpg')) {\n    c.img = 'data:image/jpeg;base64,' + msg.payload.toString('base64');\n    c.imgTs = Date.now(); c.bytes = msg.payload.length;\n} else if (t.startsWith('pyronet/cam/')) c.status = msg.payload;\nelse if (t.startsWith('pyronet/vision/')) c.vision = msg.payload;\nelse if (t === 'pyronet/node/1/frame') { c.awakeFlag = !!msg.payload.camAwake; c.level = msg.payload.levelName; }\nelse return null;\nflow.set('cam', c);\nreturn { payload: Object.assign({ now: Date.now() }, c) };\n",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 360,
+  "wires": [
+   [
+    "t_cam"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "t_cam",
+  "type": "ui-template",
+  "group": "g_cam",
+  "page": "",
+  "ui": "",
+  "name": "camera",
+  "order": 1,
+  "width": "6",
+  "height": "1",
+  "head": "",
+  "format": "<template>\n  <div v-if=\"msg && msg.payload\">\n    <div style=\"margin-bottom:6px\">\n      State: <b>{{ awake ? 'AWAKE' : 'asleep' }}</b>\n      <span v-if=\"msg.payload.level\"> | node 1: {{ msg.payload.level }}</span>\n      <span v-if=\"msg.payload.status && msg.payload.status.ip\"> | <a :href=\"'http://' + msg.payload.status.ip + '/'\" target=\"_blank\">{{ msg.payload.status.ip }}</a></span>\n    </div>\n    <img v-if=\"msg.payload.img && fresh\" :src=\"msg.payload.img\" style=\"width:100%;border-radius:4px\">\n    <div v-else class=\"noimg\">{{ awake ? 'camera waking up...' : 'Camera asleep: it powers up only when the field node suspects a fire, or on request.' }}</div>\n    <div v-if=\"v\" :class=\"['verdict', v.fire ? 'red' : 'green']\">\n      Fire CNN: <b>{{ v.fire ? 'FIRE / SMOKE' : 'clear' }}</b> p={{ (v.p * 100).toFixed(0) }} % (threshold {{ (v.threshold * 100).toFixed(0) }} %)\n    </div>\n  </div>\n  <div v-else class=\"noimg\">Camera asleep: it powers up only when the field node suspects a fire.</div>\n  <v-btn color=\"primary\" style=\"margin-top:8px\" @click=\"send({ topic: 'pyronet/cmd/camwake', payload: '1' })\">Wake the camera for 5 min</v-btn>\n</template>\n<script>\nexport default {\n  computed: {\n    fresh () { return this.msg.payload.now - this.msg.payload.imgTs < 15000 },\n    awake () { const p = this.msg.payload; return !!((p.status && p.status.awake) || p.awakeFlag || this.fresh) },\n    v () { const v = this.msg.payload.vision; return v && this.msg.payload.now / 1000 - v.ts < 60 ? v : null }\n  }\n}\n</script>\n<style>\n.noimg { padding: 40px 10px; text-align: center; color: #888; border: 1px dashed #444; border-radius: 4px }\n.verdict { margin-top: 6px; padding: 6px; border-radius: 4px } .verdict.red { background: #c00000 } .verdict.green { background: #1a7f37 }\n</style>",
+  "storeOutMessages": true,
+  "passthru": false,
+  "resendOnRefresh": true,
+  "templateScope": "local",
+  "className": "",
+  "x": 640,
+  "y": 360,
+  "wires": [
+   [
+    "sw_cmd"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "t_ctrl",
+  "type": "ui-template",
+  "group": "g_ctrl",
+  "page": "",
+  "ui": "",
+  "name": "controls",
+  "order": 1,
+  "width": "6",
+  "height": "1",
+  "head": "",
+  "format": "<template>\n  <div class=\"ctl\">\n    <div>Weather context of the day (forecast) - sent to the central node:</div>\n    <label>FWI <input v-model.number=\"fwi\" type=\"number\"></label>\n    <label>FFMC <input v-model.number=\"ffmc\" type=\"number\"></label>\n    <label>wind km/h <input v-model.number=\"ws\" type=\"number\"></label>\n    <label>from &deg; <input v-model.number=\"wd\" type=\"number\"></label>\n    <label>fuel <select v-model.number=\"fuel\"><option :value=\"0\">dry grass</option><option :value=\"1\">Aleppo pine</option><option :value=\"2\">maquis</option></select></label>\n    <div style=\"margin-top:8px\">\n      <v-btn color=\"primary\" @click=\"send({ topic: 'pyronet/cmd/weather', payload: { fwi, ffmc, ws, wd, fuel } })\">Apply weather</v-btn>\n      <v-btn style=\"margin-left:8px\" @click=\"send({ topic: 'pyronet/cmd/smstest', payload: '1' })\">Send a test SMS</v-btn>\n    </div>\n  </div>\n</template>\n<script>\nexport default { data () { return { fwi: 30, ffmc: 90, ws: 20, wd: 225, fuel: 1 } } }\n</script>\n<style>\n.ctl label { display: inline-block; margin: 4px 8px 4px 0 }\n.ctl input, .ctl select { width: 70px; background: #2a2a2a; color: #eee; border: 1px solid #444; padding: 2px 4px }\n</style>",
+  "storeOutMessages": true,
+  "passthru": false,
+  "resendOnRefresh": true,
+  "templateScope": "local",
+  "className": "",
+  "x": 640,
+  "y": 560,
+  "wires": [
+   [
+    "sw_cmd"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "sw_cmd",
+  "type": "switch",
+  "name": "only pyronet/cmd/*",
+  "property": "topic",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "regex",
+    "v": "^pyronet/cmd/(camwake|weather|smstest)$",
+    "vt": "str",
+    "case": false
+   }
+  ],
+  "checkall": "true",
+  "repair": false,
+  "outputs": 1,
+  "x": 880,
+  "y": 460,
+  "wires": [
+   [
+    "out_cmd"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "out_cmd",
+  "type": "mqtt out",
+  "name": "commands -> central node",
+  "topic": "",
+  "qos": "1",
+  "retain": "false",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "brk",
+  "x": 1100,
+  "y": 460,
+  "wires": [],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "f_alert",
+  "type": "function",
+  "name": "alert -> notification, list",
+  "func": "\nconst a = msg.payload;\nconst list = flow.get('alerts') || [];\nconst when = new Date().toLocaleTimeString();\nconst text = a.level === 'FIRE'\n    ? `FIRE at node ${a.node}, score ${a.S}/100: spreading ${a.toward}, ~${a.d30} m in 30 min (${a.means})`\n    : `node ${a.node}: fire cleared`;\nlist.unshift({ when, text, fire: a.level === 'FIRE' });\nflow.set('alerts', list.slice(0, 20));\nconst note = { payload: text, ui_update: { color: a.level === 'FIRE' ? 'red' : 'green' } };\nreturn [note, { payload: flow.get('alerts') }];\n",
+  "outputs": 2,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 480,
+  "wires": [
+   [
+    "notify"
+   ],
+   [
+    "t_alerts"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "notify",
+  "type": "ui-notification",
+  "ui": "ui_base",
+  "position": "top right",
+  "colorDefault": false,
+  "color": "#c00000",
+  "displayTime": "20",
+  "showCountdown": true,
+  "outputs": 1,
+  "allowDismiss": true,
+  "dismissText": "Close",
+  "allowConfirm": false,
+  "confirmText": "Confirm",
+  "raw": false,
+  "className": "",
+  "name": "alert pop-up",
+  "x": 640,
+  "y": 480,
+  "wires": [
+   []
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "t_alerts",
+  "type": "ui-template",
+  "group": "g_alerts",
+  "page": "",
+  "ui": "",
+  "name": "alert list",
+  "order": 1,
+  "width": "6",
+  "height": "1",
+  "head": "",
+  "format": "<template>\n  <div v-if=\"!msg || !msg.payload || !msg.payload.length\" style=\"color:#888\">No alert since the dashboard started.</div>\n  <div v-else><div v-for=\"(a, i) in msg.payload\" :key=\"i\" :style=\"{color: a.fire ? '#ff5050' : '#3c3', margin: '3px 0'}\">{{ a.when }} - {{ a.text }}</div></div>\n</template>",
+  "storeOutMessages": true,
+  "passthru": false,
+  "resendOnRefresh": true,
+  "templateScope": "local",
+  "className": "",
+  "x": 640,
+  "y": 520,
+  "wires": [
+   []
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "f_bridge",
+  "d": true,
+  "type": "function",
+  "name": "Watchtower bridge (off: node.py reads MQTT itself)",
+  "func": "\n// PyroNet node id -> Watchtower sensor id (PyroNet-software/node/site.json)\nconst MAP = { 1: 'N07', 2: 'N08', 3: 'N06', 4: 'N05', 5: 'N04', 6: 'N03', 7: 'N02', 8: 'N01' };\nif (msg.topic.startsWith('pyronet/vision/')) { flow.set('vision', msg.payload); return null; }\nconst id = Number(msg.topic.split('/')[2]);\nconst wid = MAP[id];\nif (!wid) return null;\nconst f = msg.payload, out = [];\nout.push({ t: 'hb', node: wid, rssi: Math.round(f.rssi || 0) });\nconst last = context.get('lvl' + id) || 0;\nif (f.level >= 2 && (last < 2 || (f.level >= 3 && last < 3))) {\n    const ev = { t: 'event', node: wid, score: f.S, voc: !!f.cues.gas, co: !!f.cues.co, flame: !!f.cues.flame, hot: !!f.cues.heat };\n    if (f.cues.cam) ev.plume = f.camProb;\n    const v = flow.get('vision');\n    if (v && v.fire && Date.now() / 1000 - v.ts < 90) ev.cnn = Math.round(v.p * 100);\n    const nodes = flow.get('nodes') || {};\n    for (const k in nodes)\n        if (Number(k) !== id && MAP[k] && nodes[k].level >= 1 && Date.now() - nodes[k].ts < 120000) ev.neighbour = MAP[k];\n    out.push(ev);\n    node.warn('Watchtower event: ' + JSON.stringify(ev));\n}\ncontext.set('lvl' + id, f.level);\nnode.status({ fill: f.level >= 2 ? 'red' : 'green', shape: 'dot', text: wid + ' ' + f.levelName + ' S=' + f.S });\nreturn { payload: out.map(o => JSON.stringify(o)).join('\\n') + '\\n' };\n",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 420,
+  "y": 620,
+  "wires": [
+   [
+    "tcp_wt"
+   ]
+  ],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "tcp_wt",
+  "type": "tcp out",
+  "d": true,
+  "name": "Watchtower radio port",
+  "host": "127.0.0.1",
+  "port": "8766",
+  "beserver": "client",
+  "base64": false,
+  "end": false,
+  "tls": "",
+  "x": 670,
+  "y": 620,
+  "wires": [],
+  "z": "pyronet_tab"
+ },
+ {
+  "id": "c_bridge",
+  "type": "comment",
+  "name": "Old bridge, disabled: the Watchtower (node.py) now subscribes to MQTT directly",
+  "info": "",
+  "x": 500,
+  "y": 660,
+  "wires": [],
+  "z": "pyronet_tab"
+ }
+]

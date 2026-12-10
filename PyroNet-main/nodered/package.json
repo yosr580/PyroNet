@@ -1,0 +1,10 @@
+{
+  "name": "pyronet-nodered",
+  "description": "PyroNet: MQTT broker (Aedes), dashboard and Watchtower bridge on Node-RED",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@flowfuse/node-red-dashboard": "^1.39.0",
+    "node-red-contrib-aedes": "^1.4.1"
+  }
+}

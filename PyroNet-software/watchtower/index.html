@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f0e">
+<meta name="color-scheme" content="dark light">
+<script>
+/* theme before the first paint: the user's choice, else the system's */
+(function () {
+  var s = null; try { s = localStorage.getItem('wt.theme'); } catch (e) {}
+  var t = s === 'light' || s === 'dark' ? s : (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#f3f0ea' : '#0d0f0e';
+})();
+</script>
+<title>Watchtower · PyroNet</title>
+<link rel="preload" href="fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+</head>
+<body>
+<!-- slim sidebar (bottom bar on phones) -->
+<aside class="side" id="side">
+  <div class="side-brand" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
+  <nav id="views" class="side-nav"></nav>
+  <span id="conn" class="conn"></span>
+</aside>
+
+<div class="shell">
+  <header class="top" id="top">
+    <div class="title">
+      <h1 id="pageTitle">Watchtower</h1>
+      <span id="pageSub" class="title-sub"></span>
+    </div>
+    <div class="search" id="searchBox">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" type="search" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+      <div id="qres" class="pop pop-search" hidden></div>
+    </div>
+    <div class="tools">
+      <button id="sirenBtn" class="siren-btn" hidden></button>
+      <button id="themeBtn" class="tool-btn theme-btn" type="button" data-theme-toggle></button>
+      <div id="lang" class="lang"></div>
+      <div class="pop-wrap">
+        <button id="bell" class="tool-btn" aria-haspopup="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span id="bellBadge" class="badge" hidden></span></button>
+        <div id="notifs" class="pop pop-end" hidden></div>
+      </div>
+      <div class="pop-wrap">
+        <button id="profile" class="profile" aria-haspopup="true"></button>
+        <div id="profmenu" class="pop pop-end" hidden></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="stage" id="stage">
+      <div id="mapcard" class="mapcard">
+        <svg id="map" dir="ltr" viewBox="0 0 1800 1231" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map"></svg>
+        <div id="banner" class="status"></div>
+        <div class="compass" id="compass" aria-hidden="true"><span class="compass-n">N</span><svg viewBox="0 0 24 24"><path d="M12 3 7 13h10z"/><path d="M12 13v8"/></svg></div>
+        <div class="mapctl" id="mapctl"></div>
+        <div id="layers" class="pop layers" hidden></div>
+        <div id="popup" class="popup" hidden></div>
+        <section id="kpis" class="kpis" aria-live="off">
+          <div class="kpi skel"></div><div class="kpi skel"></div><div class="kpi skel"></div><div class="kpi skel"></div>
+        </section>
+        <div class="scale" id="scale"><span>1 km</span><i></i></div>
+        <div id="attrib" class="attrib"></div>
+        <div id="routechip" class="routechip" hidden></div>
+        <button id="railOpen" class="rail-open" hidden></button>
+      </div>
+      <aside id="rail" class="rail">
+        <div class="rail-head"><h2 id="railTitle"></h2><button id="railClose" class="tool-btn"></button></div>
+        <div class="rail-body">
+          <section id="detail" class="detail" hidden></section>
+          <section id="alerts" class="panel"><div class="skel skel-line"></div><div class="skel skel-card"></div></section>
+          <section id="fires" class="panel"><div class="skel skel-line"></div><div class="skel skel-card"></div></section>
+        </div>
+      </aside>
+    </section>
+
+    <div class="cols">
+      <section id="resident" class="panel reveal" hidden></section>
+      <section id="burns" class="panel reveal" hidden></section>
+      <section id="sms" class="panel reveal"></section>
+      <section id="audit" class="panel reveal"></section>
+    </div>
+  </main>
+
+  <section id="other" class="other" hidden></section>
+</div>
+
+<main id="login" class="login" hidden></main>
+<div id="toasts" class="toasts" aria-live="assertive"></div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="dlg" class="dlg" hidden></div>
+<aside id="demo" class="demo" hidden></aside>
+
+<script src="map/bargou.js"></script>
+<script src="map/graph.js"></script>
+<script src="route.js"></script>
+<script src="alarm.js"></script>
+<script src="i18n.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

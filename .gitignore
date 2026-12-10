@@ -1,16 +1,20 @@
+# dependencies and caches
+node_modules/
 __pycache__/
 *.pyc
 .pytest_cache/
-.ipynb_checkpoints/
-.venv/
-venv/
-# recordings and run outputs (keep them out of git, share them as datasets)
-data/
-logs/
-ml/fire_classifier/runs/
-# Arduino build output
-build/
-*.bin
-*.elf
+
+# Watchtower runtime data: password hashes, session tokens, alerts state, audit log, sensor history
+PyroNet-software/node/data/
+
+# Node-RED runtime files
+PyroNet-main/nodered/.config.*.json
+PyroNet-main/nodered/*.backup
+PyroNet-main/nodered/flows_cred.json
+
+# logs, OS and editor files
+*.log
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
