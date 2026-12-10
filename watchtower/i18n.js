@@ -756,6 +756,7 @@
     lang: 'fr',
     langs: ['fr', 'ar', 'en'],
     label: { fr: 'FR', ar: 'عربي', en: 'EN' },
+    strings: S,           /* read by mobile/tools/export_assets.js, which gives the Flutter app the same words */
     t: function (key, vars) {
       var s = (S[I18N.lang] && S[I18N.lang][key]);
       if (s == null) s = S.en[key];
