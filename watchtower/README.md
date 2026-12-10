@@ -113,7 +113,7 @@ Detections older than 24 h are dropped. On the map each one is drawn at its real
 
 ## Run it
 
-- **Demo:** open `index.html` directly, or serve the folder and add `?demo`. A demo panel (bottom corner) plays the scenarios: smoke at N07, weak cue at N12, planned burn at N08, three fires, satellite pass, sensor goes silent.
+- **Demo:** open `index.html` directly, or serve the folder and add `?demo`. A demo panel (bottom corner) plays the scenarios: smoke at N03, weak cue at N07, planned burn at N04, three fires, satellite pass, sensor goes silent.
 - **Live:** served by the central node at `http://<node>/`, the page connects to `ws://<node>/ws`. It never falls back to demo data by itself. If the link drops it says so and keeps retrying.
 - **Live, before the ESP32 exists:** `python node/node.py --sim` from `C:\sight` runs the node on the PC (`http://<pc>:8000/`, or `--tls` for `https://<pc>:8443/`). Play the scenarios with `python node/sim.py n07` (and `weak`, `burn`, `three`, `sat`, `silent`, `reset`). See [`node/README.md`](../node/README.md).
 
@@ -141,6 +141,7 @@ Detections older than 24 h are dropped. On the map each one is drawn at its real
 | 2.2 | Landowner: report smoke or fire | Done (from a parcel or the phone's position; a pending alert for the team with a call-back number, never escalated by itself) |
 | 2.2 | Landowner: who gets the SMS | Done (their own number and language, up to 5 more people, each in Arabic or French) |
 | 2.4 | Each role only receives its own data | Done in the demo (`Demo.view`); the node must send the same per-role snapshot |
+| — | Lookout camera: live view, 24 h timeline, a clip around every alert | Done (map marker with field of view, Camera button on alerts and fires, landowner card, technician lamp; real recording in `node/camera.py`, simulated footage in the demo and `--sim`) |
 | 2.3 | Technician view: node health, chain-test button | Done (radio, sensors, central rules, SMS to the test number, screens; simulated in the demo) |
 | 3 | Backend following the contract below (rules, saved state, WebSocket, per-role data) | Done as a PC reference node (`node/`, Python, no dependencies): hashed passwords, sessions that survive a restart, per-session updates; sensors, modem and ML engine simulated |
 | 3 | The same backend on the ESP32 | Next: port `node/` module by module (table in `node/README.md`), and agree the radio packet format |
@@ -165,8 +166,8 @@ An alert (a decoded event after the rules are applied):
 
 ```json
 {
-  "id": "E104", "node": "N07", "zone": "Z4", "ts": 1765100000000, "level": 2,
-  "cues": [["cue_plume", {"p": 82}], ["cue_pm"], ["cue_neighbour", {"n": "N08"}]],
+  "id": "E104", "node": "N03", "zone": "Z4", "ts": 1765100000000, "level": 2,
+  "cues": [["cue_plume", {"p": 82}], ["cue_pm"], ["cue_neighbour", {"n": "N04"}]],
   "node_score": 82, "fwi": 41, "corroborated": true, "score": 89.2,
   "thumbs": { "cam": "/thumbs/E104_cam.jpg", "ir": "/thumbs/E104_ir.jpg" },
   "escalate_at": 1765100090000,
@@ -207,27 +208,44 @@ A land parcel (from the cadastre file on the node; a landowner is sent only thei
 ```
 
 - An SMS to landowners carries `"owners": ["o1"]`, the accounts whose parcel is within 3 km of the event. It goes to each owner's own number and to the people they added, one message per language (`count` is the number of phones). The answer to a burn request goes to the owner's own number only and carries `"direct": true`.
-- A burn is a request with a status: `{ "id": "B104", "parcel": "P1", "zone": "Z4", "node": "N12", "start": …, "end": …, "by": "o1", "ts": …, "note": "…", "status": "declared" }`. `status` is `declared` (waiting), `approved`, `refused` (with `reason_code`, one of `danger`, `wind`, `crews`, or a free `reason`), or `cancelled`; `decided_by` and `decided_at` say who answered and when. **Only an `approved` burn** turns smoke near its sensor into `planned_burn`, and only during its time slot.
+- A burn is a request with a status: `{ "id": "B104", "parcel": "P1", "zone": "Z4", "node": "N07", "start": …, "end": …, "by": "o1", "ts": …, "note": "…", "status": "declared" }`. `status` is `declared` (waiting), `approved`, `refused` (with `reason_code`, one of `danger`, `wind`, `crews`, or a free `reason`), or `cancelled`; `decided_by` and `decided_at` say who answered and when. **Only an `approved` burn** turns smoke near its sensor into `planned_burn`, and only during its time slot.
 - A landowner's report (`state.reports`, newest first): `{ "id": "R101", "by": "o1", "ts": …, "kind": "smoke", "parcel": "P2", "x": 525, "y": 899, "note": "…", "alert": "E102" }` (`parcel` is null when sent from the phone's position). It becomes a pending alert with `"source": "report"`, `kind`, `reporter: { id, name, phone }`, `x`, `y`, and cues `cue_report_*`, `cue_note`, `cue_report_near`, plus `cue_burn_here` when an accepted burn is under way at that sensor. It never escalates by itself. Next to an alert already pending (1.5 km) it is added to that alert as one more cue instead. Confirmed, it starts a fire at the reported place.
 
 What each role receives (the node builds the snapshot per session, it does not send everything and let the screen hide it):
 
 | Role | Receives |
 |---|---|
-| Response team, technician | The whole operational state, never `accounts` |
+| Response team, technician | The whole operational state, never `accounts`. `audit` without account events (sign-ins, sign-outs, lockouts, account changes): those are for the administrator only |
+| `tech` only | `telemetry: { step: 30000, end: <ms of the last sample>, series: { N01: { pm, co, t, rh, ir, th, bat, rssi } } }`: each a list of 240 numbers, oldest first, `null` where the sensor was silent. Other roles get `telemetry: null`. Each node also carries `read` (its latest `pm`, `co`, `t`, `rh`, `ir`, `th`) and `read_ts`; the charts draw it as the newest point, so a change shows before the next 30 s sample |
 | `owner` | Their parcels; the sensors within 6 km of them (id, position, level, last heartbeat only) and the closest one to each parcel; active fires within 6 km (id, position, spread, time); pending alerts within 3 km (id, position, time); their own burns and reports (a report's `status` is `checking`, `confirmed`, `rejected`, `burn` or `closed`); the SMS addressed to them, without `owners`; `users` with only themselves; `me: { phone, sms_lang, contacts: [{ id, name, phone, lang }], max_contacts }`; zones, weather and the map. No audit, no accounts, no other people |
 | `admin` | `accounts` (with `online`: a screen of theirs is connected now, and `last_seen`), `users`, parcels, zones and weather, and `audit` limited to account events (`a_login`, `a_logout`, `a_locked`, `a_pass`, `a_user_*`); empty alerts, fires, nodes and messages |
 
 A chain test (in `state.tests`, newest first), and its result kept on the node as `node.test`:
 
 ```json
-{ "id": "T101", "node": "N07", "by": "t1", "ts": 1765100000000, "status": "running",
+{ "id": "T101", "node": "N03", "by": "t1", "ts": 1765100000000, "status": "running",
   "steps": [ { "k": "radio", "status": "ok", "ms": 1900, "info": { "rssi": -83, "hops": 2, "rt": 675 } },
              { "k": "sensor", "status": "run" }, { "k": "central", "status": "wait" },
              { "k": "sms", "status": "wait" }, { "k": "screen", "status": "wait" } ] }
 ```
 
 - Steps: `radio` (the central node pings the sensor over LoRa, 3 tries), `sensor` (smoke chamber, camera and thermal self-test, battery), `central` (the rules run on a TEST event: no alert, no drone), `sms` (the modem sends to the test number and waits for the delivery report), `screen` (the screens acknowledge). A step is `wait`, `run`, `ok`, `fail` or `skip`; the first `fail` ends the test with `status: "failed"` and `fail: "<step>"`.
+
+### Lookout camera
+
+`cameras` in the snapshot, for the response team, the technician, and a landowner whose land it covers (the administrator gets `[]`):
+
+```json
+{ "id": "CAM1", "name": { "fr": "Vigie du Djebel Bargou", "ar": "…", "en": "Djebel Bargou lookout" }, "x": 886, "y": 591,
+  "dir": 110, "fov": 90, "range_m": 9000, "zone": "Z2", "every_s": 5, "keep_h": 24, "clip_days": 30,
+  "sim": false, "online": true, "last": 1765389600000, "rec": [[1765303200000, 1765389600000]],
+  "clips": [ { "id": "VE101", "src": "E101", "kind": "smoke", "node": "N03", "zone": "Z3", "x": 1065, "y": 615,
+               "t0": 1765389000000, "from": 1765388940000, "to": null, "view": true, "n": 61 } ] }
+```
+
+- `rec`: stretches of continuous recording. `clips`: newest first. `kind` is `smoke`, `burn` or `fire`. `to: null` means it is still recording. `view` says whether the spot was in the field of view.
+- `sim: true`: there is no real camera. The screen draws the footage itself from the clips and labels it "simulated footage".
+- Images, with the session token in the address (an `<img>` cannot send a header): `GET /cam/<id>/live?token=` (MJPEG) and `GET /cam/<id>/frame?token=&at=<ms>` (JPEG, the stored frame nearest to that time). The node refuses anyone not allowed to see that camera, and a landowner asking for older footage outside their clips.
 
 ### Sign in and roles
 
@@ -236,7 +254,7 @@ Nobody sees anything before signing in. The sign-in screen only asks for a usern
 | Role (`role`) | Who | Sees | Can |
 |---|---|---|---|
 | `civil`, `ranger`, `municipal` | Response team | Response view (map, alerts, fires, burn requests, SMS, log) | confirm, reject, rank, approve resident alerts, accept or refuse burn requests |
-| `tech` | Technician | Sensor network table with chain tests, and the response view read only | run chain tests; nothing that changes an alert |
+| `tech` | Technician | Sensor network, the readings of each of the 7 sensors as charts over 30 min, 1 h or 2 h (smoke PM2.5, CO, flame IR, thermal, air temperature, humidity, battery, signal) with a table of the last samples, chain tests, and the response view read only | run chain tests; nothing that changes an alert, no burn decision |
 | `owner` | Landowner | Their own parcels (outline, level, nearest sensor), fires within 6 km of them, their burn requests and reports, who gets their SMS, SMS sent to them | report smoke or fire, ask to burn on their parcels and cancel the request, choose their SMS number and language and up to 5 more people |
 | `admin` | Account administration | Only the **Accounts** page: no map, no alert, no SMS, no alarm | create, change, disable and enable accounts, reset passwords, assign parcels to landowners; nothing on alerts |
 
@@ -292,7 +310,7 @@ Each action carries the session `token`. The node takes the user from the token 
 { "type": "reject",  "alert": "E104", "reason": "rj_false", "token": "9f2c…" }
 { "type": "rank",    "fire": "C", "dir": "up", "token": "9f2c…" }
 { "type": "approve", "fire": "A", "token": "a71e…" }
-{ "type": "chain_test", "node": "N07", "token": "…", "req": 7 }                  // technician
+{ "type": "chain_test", "node": "N03", "token": "…", "req": 7 }                  // technician
 { "type": "password_change", "old": "…", "new": "…", "token": "…", "req": 8 }     // anyone, for themselves
 { "type": "user_create", "user": { "username": "amel.j", "name": "Amel J.", "role": "owner", "parcels": ["P3"] }, "token": "…", "req": 9 }
 { "type": "user_update", "user": "u2", "name": "…", "role": "ranger", "parcels": [], "disabled": true, "token": "…", "req": 10 }

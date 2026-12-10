@@ -4,7 +4,7 @@ Serves the dashboard's files and upgrades /ws to a WebSocket (RFC 6455). Kept sm
 the ESP32 firmware does the same with esp_http_server (static files from flash + httpd_ws).
 """
 import asyncio, base64, hashlib, mimetypes, os, struct
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 WS_GUID = b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 MAX_MSG = 64 * 1024          # a screen never sends more than this in one message
@@ -92,7 +92,7 @@ class WebSocket:
             pass
 
 
-async def _http_reply(writer, code, reason, body=b'', ctype='text/plain; charset=utf-8', extra=''):
+async def http_reply(writer, code, reason, body=b'', ctype='text/plain; charset=utf-8', extra=''):
     head = ('HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-cache\r\n'
             'X-Content-Type-Options: nosniff\r\nConnection: close\r\n%s\r\n') % (code, reason, ctype, len(body), extra)
     writer.write(head.encode('latin-1') + body)
@@ -103,7 +103,8 @@ async def _http_reply(writer, code, reason, body=b'', ctype='text/plain; charset
     writer.close()
 
 
-def make_handler(web_root, on_socket, log=print):
+def make_handler(web_root, on_socket, log=print, routes=None):
+    """routes: optional async (method, path, query, headers, writer) -> True when it answered (camera images)."""
     root = os.path.realpath(web_root)
 
     async def handle(reader, writer):
@@ -128,12 +129,12 @@ def make_handler(web_root, on_socket, log=print):
         if path == '/ws':
             key = headers.get('sec-websocket-key')
             if headers.get('upgrade', '').lower() != 'websocket' or not key:
-                await _http_reply(writer, 400, 'Bad Request', b'WebSocket only')
+                await http_reply(writer, 400, 'Bad Request', b'WebSocket only')
                 return
             # a page from another site cannot drive the node from a visitor's browser
             origin = headers.get('origin')
             if origin and urlsplit(origin).netloc != headers.get('host'):
-                await _http_reply(writer, 403, 'Forbidden', b'origin')
+                await http_reply(writer, 403, 'Forbidden', b'origin')
                 return
             accept = base64.b64encode(hashlib.sha1(key.encode() + WS_GUID).digest()).decode()
             writer.write(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
@@ -147,18 +148,22 @@ def make_handler(web_root, on_socket, log=print):
             return
 
         if method not in ('GET', 'HEAD'):
-            await _http_reply(writer, 405, 'Method Not Allowed')
+            await http_reply(writer, 405, 'Method Not Allowed')
             return
+        if routes:
+            q = {k: v[0] for k, v in parse_qs(urlsplit(target).query).items()}
+            if await routes(method, path, q, headers, writer):
+                return
         if path.endswith('/'):
             path += 'index.html'
         full = os.path.realpath(os.path.join(root, path.lstrip('/')))
         if not full.startswith(root + os.sep) or not os.path.isfile(full):
-            await _http_reply(writer, 404, 'Not Found', b'not found')
+            await http_reply(writer, 404, 'Not Found', b'not found')
             return
         ext = os.path.splitext(full)[1].lower()
         with open(full, 'rb') as f:
             body = f.read()
         ctype = TYPES.get(ext) or mimetypes.guess_type(full)[0] or 'application/octet-stream'
-        await _http_reply(writer, 200, 'OK', b'' if method == 'HEAD' else body, ctype)
+        await http_reply(writer, 200, 'OK', b'' if method == 'HEAD' else body, ctype)
 
     return handle

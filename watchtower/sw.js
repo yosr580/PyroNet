@@ -1,7 +1,7 @@
 /* Service worker: shows alert notifications (needed on Android) and keeps the app usable
    if the page is reloaded while the link to the central node is down.
    Network first, cache as fallback, so a new version on the node is always picked up. */
-var CACHE = 'watchtower-v9';
+var CACHE = 'watchtower-v14';
 var SHELL = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'route.js', 'alarm.js', 'icon.svg',
   'map/bargou.js', 'map/graph.js', 'map/bargou.jpg', 'map/bargou-plan.jpg', 'map/bargou-relief.jpg'];
 
@@ -12,7 +12,9 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', function (e) {
   var req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  var url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf('/cam/') === 0) return;     // camera: a live stream and recorded frames, never cached
   e.respondWith(fetch(req).then(function (res) {
     if (res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
     return res;

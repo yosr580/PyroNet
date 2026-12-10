@@ -93,6 +93,64 @@
     return n;
   }
 
+  /* ---------- what each box measures, sampled every 30 s and kept for two hours ----------
+     Smoke (PM2.5, µg/m³), gas (CO, ppm), air temperature (°C), humidity (%), IR flame index (0-100),
+     thermal camera hottest pixel (°C), battery (%), radio signal (dBm). Simulated here: a quiet day with
+     its daily swing, then a plume at a box with a pending alert and much more at a burning fire. The node
+     takes the real values from the packets (node/README.md). */
+  var TM_STEP = 30e3, TM_KEEP = 240, METRICS = ['pm', 'co', 't', 'rh', 'ir', 'th', 'bat', 'rssi'];
+  function noise(seed, i) { var x = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return x - Math.floor(x); }
+  function ramp(dt) { return Math.max(0, Math.min(1, dt / 15e3)); }   // smoke reaches a box within about 15 s
+  function heatAt(n, ts) {
+    var e = 0;
+    S.fires.forEach(function (f) { if (f.node === n.id && f.status === 'active' && ts >= f.ts - 15e3) e = Math.max(e, (f.phase === 'contained' ? .3 : 1) * ramp(ts - f.ts + 15e3)); });
+    S.alerts.forEach(function (a) {
+      if (a.node === n.id && ts >= a.ts && (a.status === 'pending' || a.status === 'planned_burn')) e = Math.max(e, (a.status === 'planned_burn' ? .45 : .25 + (a.plume || 40) / 250) * ramp(ts - a.ts));
+    });
+    return e;
+  }
+  function reading(n, ts, e) {
+    var c = n.id.charCodeAt(2), i = Math.floor(ts / TM_STEP), dt = new Date(ts), h = dt.getHours() + dt.getMinutes() / 60;
+    var d = Math.sin((h - 9) / 24 * 2 * Math.PI);
+    function r(k) { return noise(c * 7 + k, i); }
+    var t = 21 + 8 * d + (c % 3) - 1 + (r(1) - .5) * .8 + 6 * e;
+    return {
+      pm: Math.round(8 + 3 * d + r(2) * 5 + 320 * e * (.85 + .3 * r(3))),
+      co: Math.round((.35 + .2 * r(4) + 32 * e * (.85 + .3 * r(5))) * 10) / 10,
+      t: Math.round(t * 10) / 10,
+      rh: Math.round(Math.max(8, 46 - 16 * d + (r(6) - .5) * 4 - 14 * e)),
+      ir: Math.round(Math.min(100, 1 + r(7) * 3 + 90 * e * (.9 + .2 * r(8)))),
+      th: Math.round(t + 5 + 11 * Math.max(0, d) + r(9) * 2 + 240 * e * (.85 + .3 * r(10))),
+      bat: n.battery,
+      rssi: Math.round(n.rssi + (r(11) - .5) * 6)
+    };
+  }
+  function lastRead(v) { return { pm: v.pm, co: v.co, t: v.t, rh: v.rh, ir: v.ir, th: v.th }; }
+  function telemetryInit(nodes, t) {
+    var end = Math.floor(t / TM_STEP) * TM_STEP, T = { step: TM_STEP, end: end, series: {} };
+    nodes.forEach(function (n) {
+      var s = T.series[n.id] = {};
+      METRICS.forEach(function (k) { s[k] = []; });
+      for (var j = TM_KEEP - 1; j >= 0; j--) { var v = reading(n, end - j * TM_STEP, 0); METRICS.forEach(function (k) { s[k].push(v[k]); }); }
+      n.read = lastRead(reading(n, end, 0));
+    });
+    return T;
+  }
+  function sampleTelemetry(t) {
+    var T = S.telemetry, any = false, guard = 0;
+    while (T.end + TM_STEP <= t && guard++ < TM_KEEP) {
+      T.end += TM_STEP; any = true;
+      S.nodes.forEach(function (n) {
+        var s = T.series[n.id]; if (!s) return;
+        var quiet = n.silent && T.end - n.last > TM_STEP, v = quiet ? null : reading(n, T.end, heatAt(n, T.end));
+        METRICS.forEach(function (k) { s[k].push(v ? v[k] : null); if (s[k].length > TM_KEEP) s[k].shift(); });
+        if (v) n.read = lastRead(v);
+      });
+    }
+    if (T.end + TM_STEP <= t) T.end = Math.floor(t / TM_STEP) * TM_STEP;   // asleep for hours: carry on from now
+    return any;
+  }
+
   function initial() {
     var t = now();
     return {
@@ -110,11 +168,12 @@
       drone: { x: 520, y: 245, status: 'home', target: null },
       siren: false,
       nodes: [
-        node('N01', 'Z1', 980, 330), node('N02', 'Z1', 1280, 290), node('N03', 'Z2', 790, 515),
-        node('N04', 'Z2', 640, 700), node('N05', 'Z5', 900, 1060), node('N06', 'Z3', 1300, 640),
-        node('N07', 'Z3', 1065, 615), node('N08', 'Z6', 520, 900), node('N09', 'Z5', 1120, 940),
-        node('N10', 'Z6', 640, 1080), node('N11', 'Z4', 1545, 760), node('N12', 'Z4', 1580, 560)
+        // seven boxes in the field, one per sector and two in Ksar Lemsa (Z4)
+        node('N01', 'Z1', 980, 330), node('N02', 'Z2', 790, 515), node('N03', 'Z3', 1065, 615),
+        node('N04', 'Z6', 520, 900), node('N05', 'Z5', 1120, 940), node('N06', 'Z4', 1545, 760), node('N07', 'Z4', 1580, 560)
       ],
+      telemetry: null,     // filled by start(): readings of every box, for the technician
+      cameras: [camera(t)],
       alerts: [],
       fires: [],
       hotspots: [],          // NASA FIRMS satellite detections, newest first
@@ -123,7 +182,7 @@
       messages: [],
       held: 0,
       next_update: null,
-      burns: [{ id: 'B1', node: 'N08', zone: 'Z6', parcel: 'P2', start: t - 3600e3, end: t + 3 * 3600e3, by: 'o1', ts: t - 26 * 3600e3,
+      burns: [{ id: 'B1', node: 'N04', zone: 'Z6', parcel: 'P2', start: t - 3600e3, end: t + 3 * 3600e3, by: 'o1', ts: t - 26 * 3600e3,
         status: 'approved', decided_by: 'u2', decided_at: t - 20 * 3600e3, note: '' }],
       reports: [],           // smoke or fire reported by landowners
       parcels: PARCELS.map(function (p) {
@@ -133,6 +192,50 @@
       audit: [],
       users: [], accounts: []
     };
+  }
+  /* ---------- the lookout camera (ESP32-CAM on the Djebel Bargou mast) ----------
+     The demo has no camera: the screen draws simulated footage from the clips, and says so. */
+  var CLIP_BEFORE = 60e3, CLIP_MIN = 300e3, CLIP_MAX = 2 * 3600e3;
+  function camera(t) {
+    var c = { id: 'CAM1', name: { fr: 'Vigie du Djebel Bargou', ar: 'مرصد جبل برقو', en: 'Djebel Bargou lookout' }, x: 886, y: 591, dir: 110, fov: 90,
+      range_m: 9000, every_s: 5, keep_h: 24, clip_days: 30, zone: 'Z2', sim: true, online: true, last: null, rec: [], clips: [] };
+    // two earlier clips, so there is old footage to look at: a cue at N07 cleared as dust, and yesterday's
+    // smoke at N05 that turned out to be a stubble fire
+    function past(id, node, kind, x, y, ago, len) {
+      var t0 = t - ago;
+      return { id: 'V' + id, src: id, kind: kind, node: node, zone: node === 'N07' ? 'Z4' : 'Z5', x: x, y: y, t0: t0, from: t0 - CLIP_BEFORE, to: t0 + len, view: true, n: Math.round((len + CLIP_BEFORE) / 1000) };
+    }
+    c.clips = [past('E097', 'N07', 'smoke', 1580, 560, 3 * 3600e3 + 10 * 60e3, 7 * 60e3), past('E094', 'N05', 'burn', 1130, 930, 27 * 3600e3, 18 * 60e3)];
+    return c;
+  }
+  function inView(cam, p) {
+    var d = (bearing(cam, p) - cam.dir + 540) % 360 - 180;
+    return Math.abs(d) <= cam.fov / 2 && dist(cam, p) * BMAP.m_per_px <= cam.range_m;
+  }
+  /* one clip per alert (or fire without an alert): from a minute before it until it is over, 5 min to 2 h */
+  function camClips(t) {
+    var src = [], byAlert = {};
+    S.fires.forEach(function (f) { if (f.alert) byAlert[f.alert] = f; });
+    S.alerts.forEach(function (a) {
+      var f = byAlert[a.id], p = a.x != null ? a : byId(S.nodes, a.node); if (!p) return;
+      src.push({ id: 'V' + a.id, o: a, p: p, active: a.status === 'pending' || a.status === 'planned_burn' || !!(f && f.status === 'active'),
+        kind: f ? 'fire' : a.status === 'planned_burn' ? 'burn' : 'smoke', node: a.node });
+    });
+    S.fires.forEach(function (f) { if (!f.alert) src.push({ id: 'V' + f.id, o: f, p: f, active: f.status === 'active', kind: 'fire', node: f.node }); });
+    (S.cameras || []).forEach(function (cam) {
+      src.forEach(function (x) {
+        var c = byId(cam.clips, x.id);
+        if (!c) {
+          if (!x.active || x.o.ts < t - 10 * 60e3) return;
+          c = { id: x.id, src: x.o.id, kind: x.kind, node: x.node, zone: x.o.zone, x: x.p.x, y: x.p.y, t0: x.o.ts, from: x.o.ts - CLIP_BEFORE, to: null, view: inView(cam, x.p), n: 0 };
+          cam.clips.unshift(c);
+        }
+        if (c.to == null && c.kind !== x.kind) c.kind = x.kind;
+        if (c.to == null && (!x.active || t - c.t0 >= CLIP_MAX)) c.to = Math.min(Math.max(t, c.t0 + CLIP_MIN), c.t0 + CLIP_MAX);
+      });
+      cam.clips.forEach(function (c) { c.n = Math.round((Math.min(c.to || t, t) - c.from) / 1000); });
+      cam.clips = cam.clips.filter(function (c) { return (c.to || t) >= t - cam.clip_days * 86400e3; }).slice(0, 300);
+    });
   }
   function areaHa(poly) {
     var a = 0, m = (window.BASEMAP || {}).m_per_px || 9.5;
@@ -598,15 +701,15 @@
   }
 
   var FIRE_DEFS = {
-    A: { x: 1040, y: 632, zone: 'Z3', node: 'N07', fuel: 'grass', homes: 25, people: 90, arrival: 19, hamlet: 'H1',
+    A: { x: 1040, y: 632, zone: 'Z3', node: 'N03', fuel: 'grass', homes: 25, people: 90, arrival: 19, hamlet: 'H1',
       heading: 115, rate: 3.8, intensity: 2, dist_km: 1.3,
       means: { tankers: 2, crews: 1 }, route: ['R1', 'R4'], evac: { dir: 20, road: 'R4', to: 'H4' },
       reasons: [['rs_homes', { n: 25 }], ['rs_fast'], ['rs_wind', { h: 'H1' }]] },
-    C: { x: 1525, y: 775, zone: 'Z4', node: 'N11', fuel: 'scrub', homes: 12, people: 40, arrival: 34, hamlet: 'H2',
+    C: { x: 1525, y: 775, zone: 'Z4', node: 'N06', fuel: 'scrub', homes: 12, people: 40, arrival: 34, hamlet: 'H2',
       heading: 140, rate: 2.8, intensity: 2, dist_km: 1.9,
       means: { tankers: 1, crews: 1 }, route: ['R1', 'R2'], evac: { dir: 215, road: 'R2', to: null },
       reasons: [['rs_homes', { n: 12 }], ['rs_scrub'], ['rs_wind', { h: 'H2' }]] },
-    B: { x: 770, y: 540, zone: 'Z2', node: 'N03', fuel: 'pine', homes: 0, people: 0, arrival: null, hamlet: null,
+    B: { x: 770, y: 540, zone: 'Z2', node: 'N02', fuel: 'pine', homes: 0, people: 0, arrival: null, hamlet: null,
       heading: 120, rate: 1.7, intensity: 3, dist_km: null,
       means: { tankers: 1, crews: 2, aerial: true }, route: ['R3'], evac: null,
       reasons: [['rs_nohomes'], ['rs_pine']] }
@@ -998,15 +1101,15 @@
 
   var scenario = {
     n07: function () {
-      suspect('N07', { nodeScore: 82, plume: 82, heat: 70, drone: true, fire: 'A',
-        cues: [['cue_plume', { p: 82 }], ['cue_pm'], ['cue_neighbour', { n: 'N06' }], ['cue_danger']] });
+      suspect('N03', { nodeScore: 82, plume: 82, heat: 70, drone: true, fire: 'A',
+        cues: [['cue_plume', { p: 82 }], ['cue_pm'], ['cue_neighbour', { n: 'N02' }], ['cue_danger']] });
     },
     weak: function () {
-      suspect('N12', { nodeScore: 55, plume: 41, heat: 0, drone: false,
+      suspect('N07', { nodeScore: 55, plume: 41, heat: 0, drone: false,
         cues: [['cue_pm'], ['cue_danger']] });
     },
     burn: function () {
-      suspect('N08', { nodeScore: 70, plume: 64, heat: 40, drone: false,
+      suspect('N04', { nodeScore: 70, plume: 64, heat: 40, drone: false,
         cues: [['cue_plume', { p: 64 }], ['cue_pm']] });
     },
     three: function () {
@@ -1041,7 +1144,7 @@
       if (S.firms.origin !== 'nasa') S.firms = { status: 'ok', origin: 'demo', updated: t, last_pass: list[list.length - 1].ts, error: null };
     },
     silent: function () {
-      var n = byId(S.nodes, 'N09'); n.silent = true; n.last = now() - 18 * 60e3;
+      var n = byId(S.nodes, 'N05'); n.silent = true; n.last = now() - 18 * 60e3;
     },
     reset: function () { window.Demo.resetAccounts(); start(onChange); }
   };
@@ -1054,6 +1157,13 @@
     if (S.hotspots.length && t - S.hotspots[S.hotspots.length - 1].ts > SAT_MAX_AGE) S.hotspots = S.hotspots.filter(function (h) { return t - h.ts <= SAT_MAX_AGE; });
     // heartbeats
     S.nodes.forEach(function (n) { if (!n.silent && t - n.last > 30000) n.last = t - Math.floor(Math.random() * 3000); });
+    sampleTelemetry(t);
+    camClips(t);
+    // the live reading, every 5 s: what the box measures now, before the next 30 s sample is stored
+    S.nodes.forEach(function (n) {
+      if (n.silent || t - (n.read_ts || 0) < 5000) return;
+      n.read = lastRead(reading(n, t, heatAt(n, t))); n.read_ts = t;
+    });
     // operator timer
     S.alerts.forEach(function (a) {
       if (a.status === 'pending' && a.escalate_at && t >= a.escalate_at) actions.confirm({ alert: a.id, auto: true }, 'system');
@@ -1108,6 +1218,7 @@
     timers.forEach(clearInterval); timers = []; busy = null; failOnce = {}; seq = 1;
     onChange = cb;
     S = initial();
+    S.telemetry = telemetryInit(S.nodes, now());
     refreshAccounts();
     timers.push(setInterval(tick, 1000));
     pollFirms(); timers.push(setInterval(pollFirms, 60000));
@@ -1128,7 +1239,7 @@
     return { mode: S.mode, updated: S.updated, weather: S.weather, zones: S.zones, hamlets: S.hamlets, roads: S.roads, peaks: S.peaks,
       base: S.base, central: S.central, drone: { x: S.central.x, y: S.central.y, status: 'home', target: null }, siren: false,
       alerts: [], fires: [], hotspots: [], nodes: [], messages: [], resident: [], burns: [], reports: [], parcels: [], tests: [], audit: [],
-      firms: { status: 'off' }, held: 0, next_update: null, users: [], accounts: [] };
+      firms: { status: 'off' }, held: 0, next_update: null, users: [], accounts: [], telemetry: null, cameras: [] };
   }
   function ownerView(acc) {
     var v = base(), mine = S.parcels.filter(function (p) { return p.owner === acc.id; });
@@ -1155,6 +1266,9 @@
     });
     v.messages = S.messages.filter(function (m) { return m.to === 'owner' && m.owners && m.owners.indexOf(acc.id) >= 0; })
       .map(function (m) { return pick(m, ['id', 'ts', 'prio', 'to', 'lang', 'text', 'status', 'direct']); });
+    // the lookout camera when it covers their land; only the clips of what happened near them
+    v.cameras = (S.cameras || []).filter(function (c) { return mine.some(function (q) { return polyDist(c, q.poly) * BMAP.m_per_px <= c.range_m; }); })
+      .map(function (c) { var o = {}; for (var k in c) o[k] = c[k]; o.clips = c.clips.filter(function (k) { return near(k, OWNER_SEE_PX); }); return o; });
     return v;
   }
   function adminView(acc) {
@@ -1172,6 +1286,9 @@
     if (acc.role === 'admin') return adminView(acc);
     var v = {}; for (var k in S) v[k] = S[k];
     v.accounts = [];
+    // who signed in, when, and what happened to accounts is for the administrator only
+    v.audit = S.audit.filter(function (e) { return ACC_ACTS.indexOf(e.act) < 0; });
+    if (acc.role !== 'tech') v.telemetry = null;   // two hours of readings: only the technician's screen needs them
     return v;
   }
 
