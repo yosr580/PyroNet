@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0f0e">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
+<script>
+/* theme before the first paint: the user's choice, else the system's */
+(function () {
+  var s = null; try { s = localStorage.getItem('wt.theme'); } catch (e) {}
+  var t = s === 'light' || s === 'dark' ? s : (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#f3f0ea' : '#0d0f0e';
+})();
+</script>
 <title>Watchtower · PyroNet</title>
 <link rel="preload" href="fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/plex-sans-500.woff2" as="font" type="font/woff2" crossorigin>
@@ -33,6 +42,7 @@
     </div>
     <div class="tools">
       <button id="sirenBtn" class="siren-btn" hidden></button>
+      <button id="themeBtn" class="tool-btn theme-btn" type="button" data-theme-toggle></button>
       <div id="lang" class="lang"></div>
       <div class="pop-wrap">
         <button id="bell" class="tool-btn" aria-haspopup="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><span id="bellBadge" class="badge" hidden></span></button>

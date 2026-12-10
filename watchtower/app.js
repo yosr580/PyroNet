@@ -180,7 +180,9 @@
     stepb: '<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/>',
     stepf: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>',
     rew: '<polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/>',
-    ffw: '<polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/>'
+    ffw: '<polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
   };
   function ic(n, cls) { return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>'; }
   var KIND_ICON = { node: 'radio', zone: 'map', hamlet: 'home', fire: 'flame', hotspot: 'sat', cam: 'video' };
@@ -191,6 +193,27 @@
   }
 
   /* only replace a section when its markup changed */
+  /* ---------- theme: dark (the control room) or light (daylight, paper) ---------- */
+  function theme() { return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+  function setTheme(th) {
+    function apply() {
+      document.documentElement.setAttribute('data-theme', th);
+      var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = th === 'light' ? '#f3f0ea' : '#0d0f0e';
+      render();
+    }
+    try { localStorage.setItem('wt.theme', th); } catch (e) {}
+    if (document.startViewTransition && !REDUCED) document.startViewTransition(apply); else apply();
+  }
+  /* the button shows where it takes you */
+  function themeBtn(id) {
+    var to = theme() === 'light' ? 'dark' : 'light', lbl = t(to === 'light' ? 'theme_light' : 'theme_dark');
+    return '<button type="button" class="tool-btn theme-btn"' + (id ? ' id="' + id + '"' : '') + ' data-theme-toggle aria-label="' + esc(lbl) + '" title="' + esc(lbl) + '">' + ic(to === 'light' ? 'sun' : 'moon') + '</button>';
+  }
+  if (window.matchMedia) {          // no choice made yet: follow the system as it changes (evening, morning)
+    var mq = matchMedia('(prefers-color-scheme: light)');
+    var onSys = function () { var s0 = null; try { s0 = localStorage.getItem('wt.theme'); } catch (e) {} if (!s0) { document.documentElement.setAttribute('data-theme', mq.matches ? 'light' : 'dark'); schedule(); } };
+    if (mq.addEventListener) mq.addEventListener('change', onSys);
+  }
   function patch(el, html) { if (el.__h === html) return false; el.__h = html; el.innerHTML = html; return true; }
   /* entrance animation, only for items seen for the first time */
   var seen = {};
@@ -612,6 +635,8 @@
     patch($('#lang'), I18N.langs.map(function (l) {
       return '<button data-lang="' + l + '" aria-pressed="' + (I18N.lang === l) + '" lang="' + l + '">' + I18N.label[l] + '</button>';
     }).join(''));
+    var tb = $('#themeBtn'), to = theme() === 'light' ? 'dark' : 'light', tl = t(to === 'light' ? 'theme_light' : 'theme_dark');
+    patch(tb, ic(to === 'light' ? 'sun' : 'moon')); tb.setAttribute('aria-label', tl); tb.title = tl;
     var me = App.session.user;
     patch($('#profile'), '<span class="avatar">' + esc(initials(me ? me.name : '')) + '</span><span class="profile-name">' + esc(me ? me.name : '') + '</span>' + ic('chevd', 'chevd'));
     $('#profile').setAttribute('aria-expanded', App.ui.pop === 'prof');
@@ -1837,9 +1862,9 @@
     var L = App.login, now = Date.now();
     patch($('#login'), '<form class="login-card" id="loginForm" novalidate>' +
       '<div class="login-top"><div class="login-brand"><span class="login-mark">' + ic('flame') + '</span><div><b>Watchtower</b><span>PyroNet · ' + esc(t('page_sub')) + '</span></div></div>' +
-      '<div class="lang">' + I18N.langs.map(function (l) {
+      '<div class="login-tools">' + themeBtn() + '<div class="lang">' + I18N.langs.map(function (l) {
         return '<button type="button" data-lang="' + l + '" aria-pressed="' + (I18N.lang === l) + '" lang="' + l + '">' + I18N.label[l] + '</button>';
-      }).join('') + '</div></div>' +
+      }).join('') + '</div></div></div>' +
       (L.note ? '<p class="login-info">' + ic('lock') + esc(t(L.note === 'expired' ? 'login_expired' : 'login_out')) + '</p>' : '') +
       '<h1>' + esc(t('login_title')) + '</h1><p class="login-sub">' + esc(t('login_sub')) + '</p>' +
       '<label class="field"><span>' + esc(t('f_user')) + '</span>' +
@@ -2397,9 +2422,9 @@
     var me = App.session.user;
     patch($('#login'), '<div class="login-card">' +
       '<div class="login-top"><div class="login-brand"><span class="login-mark">' + ic('key') + '</span><div><b>' + esc(me.name) + '</b><span>' + esc(t('org_' + me.role)) + '</span></div></div>' +
-      '<div class="lang">' + I18N.langs.map(function (l) {
+      '<div class="login-tools">' + themeBtn() + '<div class="lang">' + I18N.langs.map(function (l) {
         return '<button type="button" data-lang="' + l + '" aria-pressed="' + (I18N.lang === l) + '" lang="' + l + '">' + I18N.label[l] + '</button>';
-      }).join('') + '</div></div>' +
+      }).join('') + '</div></div></div>' +
       '<h1>' + esc(t('pw_first')) + '</h1><p class="login-sub">' + esc(t('pw_first_sub')) + '</p>' + passForm(true) +
       '<button type="button" class="btn btn-ghost" data-logout>' + ic('logout') + esc(t('logout')) + '</button></div>');
     passMsg();
@@ -2868,6 +2893,7 @@
       schedule(); return;
     }
     if (b.id === 'sirenBtn') { if (window.Alarm) { if (Alarm.ringing()) Alarm.stop(); else Alarm.unlock(); } schedule(); return; }
+    if (d.themeToggle !== undefined) { setTheme(theme() === 'light' ? 'dark' : 'light'); return; }
     if (d.lang) { I18N.lang = d.lang; localStorage.setItem('wt.lang', d.lang); $('#sheet').removeAttribute('data-sig'); App.ui.pop = null; }
     else if (d.view) { if (!canSee(d.view)) return; App.view = d.view; App.ui.pop = null; window.scrollTo({ top: 0 }); }
     else if (d.open) { App.openAlert(d.open); return; }

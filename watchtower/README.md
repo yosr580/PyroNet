@@ -141,6 +141,7 @@ Detections older than 24 h are dropped. On the map each one is drawn at its real
 | 2.2 | Landowner: report smoke or fire | Done (from a parcel or the phone's position; a pending alert for the team with a call-back number, never escalated by itself) |
 | 2.2 | Landowner: who gets the SMS | Done (their own number and language, up to 5 more people, each in Arabic or French) |
 | 2.4 | Each role only receives its own data | Done in the demo (`Demo.view`); the node must send the same per-role snapshot |
+| — | Light and dark theme | Done (follows the system until the user picks one with the sun/moon button; the map stays dark in both, a window onto the terrain) |
 | — | Lookout camera: live view, 24 h timeline, a clip around every alert | Done (map marker with field of view, Camera button on alerts and fires, landowner card, technician lamp; real recording in `node/camera.py`, simulated footage in the demo and `--sim`) |
 | 2.3 | Technician view: node health, chain-test button | Done (radio, sensors, central rules, SMS to the test number, screens; simulated in the demo) |
 | 3 | Backend following the contract below (rules, saved state, WebSocket, per-role data) | Done as a PC reference node (`node/`, Python, no dependencies): hashed passwords, sessions that survive a restart, per-session updates; sensors, modem and ML engine simulated |
